@@ -134,3 +134,49 @@ test("a second job goes on free weekdays", () => {
 test("missing hours and kind stay open", () => {
   assert.deepEqual(draftJob(terms("Nette Leute für den Laden gesucht, 15 € pro Stunde"), 2027).job.open, ["hours", "kind"]);
 });
+
+// Patterns found by reading 186 real student ads (December 2026), in our own words.
+// `null` means: the reader must not claim to know it.
+const REAL = [
+  ["Working Student Design\nWe reach millions of monthly users, and since 2021 we have grown fast.", { monthly: null, rate: null }],
+  ["Werkstudent Einkauf, 20 Std./Woche\nBenefits: monatlicher Gutschein in Höhe von 25 €", { monthly: null, rate: null }],
+  ["Intern Growth\nMonthly lunch budget of €112.50", { monthly: null }],
+  ["Verkäufer (m/w/d) - Werkstudent\nStundenlohn bis zu 15,50 €", { rate: null }],
+  ["Praktikum Lebensmittel\nVergütung bis zu 800 € im Monat", { monthly: null }],
+  ["Werkstudent Büro\n15 € Stundenlohn in den ersten Monaten", { rate: 15 }],
+  ["Minijob Reinigung\n17€/Stunde + 50% Sonntagszuschlag", { rate: 17 }],
+  ["Werkstudent Vertrieb\n19 € Stundenlohn. Nach dem Studium 3.000 €/Monat bei Vollzeit.", { rate: 19 }],
+  ["Werkstudent Büro (m/w/d)\nErste Erfahrung durch ein Praktikum ist ein Plus.", { kind: "regular" }],
+  ["Robotics Intern\nInternships and freelance roles are not eligible for stock options.", { kind: "voluntary_internship" }],
+  ["Werkstudent Kurier\nDu arbeitest auf selbstständiger Basis, Gewerbeschein erforderlich.", { kind: "freelance" }],
+  ["Grafik-Praktikum\nremote innerhalb Deutschlands | 40 h / Woche\nStart: Anfang März 2027 | Dauer: 6 Monate", { hoursPerWeek: 40, from: "2027-03-01", to: "2027-08-31" }],
+  ["Werkstudent Support, [15–20] Stunden pro Woche", { hoursPerWeek: 20 }],
+  ["Werkstudent Betrieb, du hast 20 Stunden Zeit pro Woche", { hoursPerWeek: 20 }],
+  ["Kundenbetreuung (20h oder Werkstudent)", { hoursPerWeek: 20 }],
+  ["Working student, two days per week from our office", { daysPerWeek: null }],
+  ["Tax intern, on-site in our office five days a week", { daysPerWeek: 5 }],
+  ["Werkstudent IT\nÜber die Feiertage melden wir uns erst ab dem 4. Januar 2027 zurück.", { from: null }],
+  ["Werkstudent Büro\nWir sind vom 21.12.2026 bis 04.01.2027 in unserer Winterpause.", { from: null, to: null }],
+  ["Aushilfe im Pop-up-Store, Mitte November 2026 bis Mitte Januar 2027", { from: "2026-11-01", to: "2027-01-31" }],
+  ["Praktikum ab Februar/März 2027 für mindestens 3 Monate", { from: "2027-02-01", to: null }],
+];
+
+for (const [text, expected] of REAL) {
+  test(`real ads: ${text.replace(/\n/g, " ").slice(0, 60)}`, () => {
+    const found = terms(text);
+    for (const [key, value] of Object.entries(expected)) {
+      assert.equal(found[key] ?? null, value, `${key} in ${JSON.stringify(found)}`);
+    }
+  });
+}
+
+test("a ceiling for the pay and a least number of hours are pointed out", () => {
+  const ids = readAd("Werkstudent, mindestens 8 Stunden pro Woche, bis zu 17 € pro Stunde", 2027).warnings.map((warning) => warning.id);
+  assert.deepEqual(ids, ["hours_minimum", "pay_limit"]);
+});
+
+test("a firm that works with crypto is no fraud, paying in it is", () => {
+  const ids = (text) => readAd(text, 2027).warnings.map((warning) => warning.id);
+  assert.deepEqual(ids("Research intern at a crypto company, we build bitcoin tools."), []);
+  assert.deepEqual(ids("Nebenjob: Du überweist den Betrag in Bitcoin weiter."), ["upfront"]);
+});
