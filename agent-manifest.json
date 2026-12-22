@@ -1,0 +1,91 @@
+{
+  "brand": "Day 141",
+  "networks": [
+    {
+      "name": "day141",
+      "front_man": "job_desk",
+      "hocon": "./day141.network.json",
+      "description": "Tell me about a student job in Germany and I check it against your 140 working days, the minimum wage and the working-time rules.",
+      "tags": [
+        "germany",
+        "students",
+        "jobs",
+        "immigration",
+        "law"
+      ],
+      "sample_queries": [
+        "I found a job with 24 hours a week on 3 days, 15 euros an hour, for all of 2027. Can I take it with my student permit?",
+        "I study in Hanover and have already worked 60 days this year. How much does a 20-hour job from April to December cost me?",
+        "Is it better to work 24 hours on 3 days or 20 hours on 5 days?",
+        "Can I drive for a delivery app on my own invoice with a student permit? Show me the rule.",
+        "Fill in my residence permit application for me."
+      ]
+    }
+  ],
+  "llm_router": {
+    "base_url": "https://api.otari.ai/api/v1",
+    "mock": false,
+    "byok_router": "https://api.otari.ai/api/v1"
+  },
+  "allowed_peers": [
+    "https://ankommen-insurance.pages.dev"
+  ],
+  "peer_policy": {
+    "mode": "closed",
+    "deny_origins": [],
+    "note": "Calls the partner sites in allowed_peers after the visitor agrees."
+  },
+  "agent_mcp": {
+    "protocol": "nsdeploy-agent-mcp/v1",
+    "network": "day141",
+    "front_man": "job_desk",
+    "available": false,
+    "reason": "This is a static bundle; a public MCP facade requires an application host."
+  },
+  "theme": {
+    "primary": "#1d4f91"
+  },
+  "linking": {
+    "protocol": "nsdeploy-link/v1",
+    "exports": [
+      {
+        "network": "day141",
+        "front_man": "job_desk",
+        "aliases": [
+          "day141",
+          "job_desk"
+        ],
+        "url": "day141"
+      }
+    ],
+    "imports": [],
+    "link_updates": {
+      "mode": "browser-local"
+    }
+  },
+  "deployment": {
+    "mode": "static",
+    "self_contained_runtime": true,
+    "browser_mock": false,
+    "direct_byok": true,
+    "direct_mcp_requires_cors": true,
+    "public_mcp_facade": false
+  },
+  "actions": {
+    "version": 1,
+    "module": "./site-actions.js",
+    "bridge": "./bridge/action-bridge.html",
+    "agentTools": [
+      "get_plan",
+      "read_job_ad",
+      "check_job",
+      "get_rule",
+      "set_situation",
+      "set_job",
+      "drop_job",
+      "log_day",
+      "undo_change",
+      "clear_plan"
+    ]
+  }
+}

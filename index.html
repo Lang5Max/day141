@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https: http://localhost:* http://127.0.0.1:*; frame-src 'self' https:; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <title>Day 141: can you take this student job in Germany?</title>
+  <meta name="description" content="Paste a job ad and see what it costs of the 140 working days a year your German student permit allows, week by week, with the law behind every answer.">
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="styles.css">
+  <script type="module" src="js/app.js"></script>
+  <script type="module" src="site.js"></script>
+</head>
+<body>
+  <a class="skip" href="#result">Skip to the result</a>
+  <header class="top">
+    <a class="brand" href="./"><span class="brand-stamp">Day<b>141</b></span></a>
+    <nav aria-label="On this page">
+      <a href="#check">Check a job</a>
+      <a href="#year">Your year</a>
+      <a href="#assistant">Ask</a>
+      <a href="#rules">The rules</a>
+    </nav>
+  </header>
+
+  <main>
+    <section class="intro">
+      <h1>Can you take this job?</h1>
+      <p>A German student permit comes with 140 working days a year. Paste a job ad and see what the job costs, week by week, before you sign.</p>
+    </section>
+
+    <div class="desk" id="check">
+      <div class="inputs">
+        <section class="card" aria-labelledby="ad-heading">
+          <h2 id="ad-heading">Read a job ad</h2>
+          <label for="ad">Job ad in German or English</label>
+          <textarea id="ad" rows="6" maxlength="12000" placeholder="Werkstudent (m/w/d) im Lager, 24 Std./Woche an 3 Tagen, 15,20 € pro Stunde …"></textarea>
+          <div class="row">
+            <button id="read-ad" type="button">Read the ad</button>
+            <button class="quiet" id="sample-ad" type="button">Use a sample ad</button>
+          </div>
+          <div id="ad-result" aria-live="polite"></div>
+        </section>
+
+        <section class="card" aria-labelledby="you-heading">
+          <h2 id="you-heading">About you</h2>
+          <div class="grid2">
+            <label>Your permit <select id="permit"></select></label>
+            <label>Year <select id="year-select"></select></label>
+            <label>Your university <select id="university"></select></label>
+            <label>Days already used this year <input id="used" type="number" min="0" max="366" step="0.5" inputmode="decimal"></label>
+          </div>
+          <p class="hint">Days used: count only jobs that you do not list below.</p>
+          <details id="dates-details">
+            <summary>Lecture periods and time off</summary>
+            <p class="hint" id="lecture-source"></p>
+            <div id="lectures"></div>
+            <button class="quiet" id="add-lecture" type="button">Add a lecture period</button>
+            <h3>Time off, no work</h3>
+            <div id="days-off"></div>
+            <button class="quiet" id="add-off" type="button">Add time off</button>
+          </details>
+        </section>
+
+        <section class="card" aria-labelledby="jobs-heading">
+          <h2 id="jobs-heading">Your jobs</h2>
+          <p class="example-note" id="example-note" hidden>This is a made-up example. Change anything, or read an ad, and it becomes yours.</p>
+          <div id="jobs"></div>
+          <button class="quiet" id="add-job" type="button">Add a job</button>
+        </section>
+      </div>
+
+      <section class="result" id="result" aria-labelledby="headline" tabindex="-1">
+        <p class="error" id="form-error" role="alert" hidden></p>
+        <div id="verdict" aria-live="polite">
+          <p class="example-tag" id="example-tag" hidden>Example, not your plan</p>
+          <h2 id="headline"></h2>
+          <div id="balance"></div>
+        </div>
+        <ul id="checks"></ul>
+        <div id="fixes"></div>
+        <p class="fine">Computed from the published rules. This is not legal advice: the immigration office decides.</p>
+      </section>
+    </div>
+
+    <section class="year" id="year" aria-labelledby="year-heading">
+      <div class="year-head">
+        <h2 id="year-heading">Your year, week by week</h2>
+        <div class="row">
+          <button class="quiet" id="undo" type="button">Undo</button>
+          <button class="quiet" id="csv" type="button">Download CSV</button>
+          <button class="quiet" id="print" type="button">Print</button>
+          <button class="quiet" id="clear" type="button">Delete my plan</button>
+        </div>
+      </div>
+      <p class="year-lead" id="year-lead"></p>
+      <div id="chart"></div>
+      <div id="week"></div>
+      <details class="table-details" id="table-details">
+        <summary>All weeks as a table</summary>
+        <div class="scroll" id="table"></div>
+      </details>
+    </section>
+
+    <section id="assistant" class="assistant" aria-labelledby="assistant-heading">
+      <h2 id="assistant-heading">Ask Day 141</h2>
+      <p>Describe a job in any language. The assistant uses the same calculator as this page, changes your plan when you ask, and links the law. It can also ask another site, the Ankommen health insurance guide, after you agree.</p>
+      <p class="assistant-note">Everything above works without AI and stays in your browser. Only this chat sends your messages, and your plan when the assistant reads it, to the AI provider you choose in the settings below. Leave names and phone numbers out.</p>
+      <p id="assistant-status" role="status">Connecting the assistant… If this message stays, it could not load. The rest of the page still works.</p>
+      <div id="agent-app">
+        <div data-ns-slot="header"></div>
+        <div data-ns-slot="settings"></div>
+        <div class="assistant-panels">
+          <div data-ns-slot="chat"></div>
+          <div data-ns-slot="agents"></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="rules" id="rules" aria-labelledby="rules-heading">
+      <h2 id="rules-heading">The rules behind the answers</h2>
+      <p id="rules-lead"></p>
+      <div id="rule-list"></div>
+      <h3>What this site decides where the law is silent</h3>
+      <ul class="plain">
+        <li>A week counts as lecture time when any day from Monday to Friday lies in a lecture period.</li>
+        <li>A week that crosses New Year costs each year only the days worked in that year, 2.5 at most.</li>
+        <li>Lecture dates come from the universities. Your department may differ, and so may your office's view of breaks inside a semester.</li>
+      </ul>
+    </section>
+
+    <section class="agents" aria-labelledby="agents-heading">
+      <h2 id="agents-heading">For universities, employers and other agents</h2>
+      <p>Any agentic website can ask this one whether a job fits. It shares two read-only functions, <code>check_job</code> and <code>get_rule</code>. They see no one's plan and need no personal data.</p>
+      <p>Network address: <code id="network-url"></code></p>
+    </section>
+  </main>
+
+  <footer>
+    <p>Free and open source, MIT licence. <a href="https://github.com/Lang5Max/day141">Source code</a>. No tracking, no account, no server.</p>
+  </footer>
+</body>
+</html>

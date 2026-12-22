@@ -1,0 +1,360 @@
+// The page: shows the plan and turns every control into a call on it.
+import { assess, days } from "./account.js";
+import { draftJob, readAd } from "./ad-reader.js";
+import { drawYear, weekNote } from "./chart.js";
+import { addDays, readable, weekdayName } from "./dates.js";
+import { plan } from "./plan.js";
+import { ACCOUNT_DAYS, CHECKED, KINDS, PERMITS, RULES, YEARS } from "./rules.js";
+import { UNIVERSITIES } from "./universities.js";
+
+const $ = (selector) => document.querySelector(selector);
+const LEVELS = { stop: "Not allowed", ask: "Settle first", watch: "Know this", ok: "Fine" };
+const WEIGHT = { statute: "Law", guidance: "Ministry guidance", authority: "One authority's view" };
+const SAMPLE_AD = `Werkstudent (m/w/d) im Lager gesucht!
+
+Wir suchen ab 01.02.2027 Unterstützung für unser Team in der Kommissionierung.
+- 24 Stunden pro Woche, verteilt auf 3 Tage pro Woche
+- In den Semesterferien gerne bis zu 40 Stunden
+- 14,20 € pro Stunde brutto
+- Schichten auch am Sonntag möglich
+- befristet bis 31.12.2027
+Selbstständige Arbeitsweise und gute Deutschkenntnisse setzen wir voraus.`;
+
+let picked = null;
+let current = null;
+
+/** Build an element: make("p", {class: "x"}, "text", child). */
+function make(tag, attributes = {}, ...children) {
+  const node = document.createElement(tag);
+  for (const [key, value] of Object.entries(attributes)) {
+    if (key.startsWith("on")) {
+      node.addEventListener(key.slice(2), value);
+    } else if (value === true) {
+      node.setAttribute(key, "");
+    } else if (value !== false && value !== null && value !== undefined) {
+      node.setAttribute(key, value);
+    }
+  }
+  node.append(...children.filter((child) => child !== null && child !== undefined));
+  return node;
+}
+
+function options(select, entries, value) {
+  select.replaceChildren(...entries.map(([id, label]) => make("option", { value: id }, label)));
+  select.value = value;
+}
+
+/** Show the site's reason for a refused change, or take the old one away. */
+function report(result) {
+  const box = $("#form-error");
+  box.hidden = result.ok;
+  box.textContent = result.ok ? "" : result.reason;
+  if (!result.ok) {
+    renderInputs();
+  }
+  return result.ok;
+}
+
+const asNumber = (text) => (text.trim() === "" ? 0 : Number(text.replace(",", ".")));
+
+// ---- Inputs ----
+
+function periodRow(list, index, key) {
+  const period = list[index];
+  const change = (field) => (event) => {
+    if (!event.target.value) {
+      return;
+    }
+    const next = list.map((entry) => ({ ...entry }));
+    next[index][field] = event.target.value;
+    report(plan.setSituation({ [key]: next }));
+  };
+  const label = key === "lectures" ? "Lectures" : "Off";
+  return make("div", { class: "period" },
+    make("input", { type: "date", value: period.from, "aria-label": `${label} ${index + 1}, first day`, onchange: change("from") }),
+    make("span", {}, "to"),
+    make("input", { type: "date", value: period.to, "aria-label": `${label} ${index + 1}, last day`, onchange: change("to") }),
+    make("button", { type: "button", class: "quiet small", "aria-label": `Take out ${label.toLowerCase()} ${index + 1}`, onclick: () => report(plan.setSituation({ [key]: list.filter((_, i) => i !== index) })) }, "Remove"));
+}
+
+function hoursRow(job, key, label) {
+  const total = job[key].reduce((a, b) => a + b, 0);
+  return make("tr", {},
+    make("th", { scope: "row" }, label),
+    ...job[key].map((value, i) => make("td", {}, make("input", {
+      type: "text", inputmode: "decimal", value: value || "", "aria-label": `${label}, ${weekdayName(i)}, hours`,
+      onchange: (event) => {
+        const hours = [...job[key]];
+        hours[i] = asNumber(event.target.value);
+        report(plan.setJob({ id: job.id, [key]: hours }));
+      },
+    }))),
+    make("td", { class: "sum" }, String(Math.round(total * 100) / 100)));
+}
+
+function jobCard(job) {
+  const set = (field, read = (value) => value) => (event) => report(plan.setJob({ id: job.id, [field]: read(event.target.value) }));
+  const kind = make("select", { onchange: set("kind") });
+  options(kind, Object.entries(KINDS), job.kind);
+  return make("fieldset", { class: "job" },
+    make("legend", {}, job.name || "Job"),
+    make("div", { class: "grid2" },
+      make("label", {}, "Name ", make("input", { type: "text", maxlength: 60, value: job.name, onchange: set("name") })),
+      make("label", {}, "Kind of work ", kind),
+      make("label", {}, "First day ", make("input", { type: "date", value: job.from, onchange: set("from") })),
+      make("label", {}, "Last day ", make("input", { type: "date", value: job.to, onchange: set("to") })),
+      make("label", {}, "Pay an hour before tax, € ", make("input", { type: "text", inputmode: "decimal", value: job.rate ?? "", onchange: set("rate", (value) => (value.trim() === "" ? null : asNumber(value))) }))),
+    make("div", { class: "scroll" }, make("table", { class: "hours" },
+      make("caption", {}, "Hours a day, without breaks"),
+      make("thead", {}, make("tr", {}, make("td", {}), ...Array.from({ length: 7 }, (_, i) => make("th", { scope: "col" }, weekdayName(i))), make("th", { scope: "col" }, "Week"))),
+      make("tbody", {}, hoursRow(job, "lectureHours", "Lecture time"), hoursRow(job, "breakHours", "Semester break")))),
+    make("button", { type: "button", class: "quiet small", onclick: () => report(plan.dropJob(job.id)) }, "Take this job out"));
+}
+
+function renderInputs() {
+  const { situation, jobs, example } = plan.data;
+  options($("#permit"), Object.entries(PERMITS), situation.permit);
+  options($("#year-select"), YEARS.map((year) => [year, year]), situation.year);
+  options($("#university"), [["", "Another, I enter the dates"], ...(situation.year === 2027 ? Object.entries(UNIVERSITIES).map(([id, entry]) => [id, entry.name]) : [])], situation.university || "");
+  $("#used").value = situation.usedDays;
+  const university = UNIVERSITIES[situation.university];
+  $("#lecture-source").replaceChildren(...(university
+    ? ["From ", make("a", { href: university.url, rel: "noopener" }, university.name), ". Change them if your department differs."]
+    : ["Enter the first and last day of lectures. Your university publishes them."]));
+  $("#lectures").replaceChildren(...situation.lectures.map((_, i) => periodRow(situation.lectures, i, "lectures")));
+  $("#days-off").replaceChildren(...situation.daysOff.map((_, i) => periodRow(situation.daysOff, i, "daysOff")));
+  $("#jobs").replaceChildren(...jobs.map(jobCard));
+  if (!jobs.length) {
+    $("#jobs").append(make("p", { class: "hint" }, "No job yet. Read an ad above or add one by hand."));
+  }
+  $("#example-note").hidden = !example;
+  $("#example-tag").hidden = !example;
+}
+
+// ---- Result ----
+
+function ruleLinks(ids) {
+  return make("span", { class: "cites" }, ...ids.map((id) => make("a", { href: `#rule-${id}`, onclick: () => { $(`#rule-${id}`).open = true; } }, RULES[id].source)));
+}
+
+function renderResult() {
+  const result = current;
+  const study = plan.data.situation.permit === "study";
+  $("#headline").textContent = result.headline;
+  $("#result").dataset.verdict = plan.data.jobs.length ? result.verdict : "ok";
+  const balance = $("#balance");
+  balance.replaceChildren();
+  if (study) {
+    const over = result.account.left < 0;
+    balance.append(
+      make("p", { class: "big" }, make("b", {}, String(result.account.used)), " of 140 days"),
+      make("div", { class: "meter", role: "img", "aria-label": `${result.account.used} of 140 days used` }, make("i", { class: over ? "over" : "", style: `width:${Math.min(100, result.account.used / ACCOUNT_DAYS * 100)}%` })),
+      make("p", {}, over ? `The account runs out. Day 141 is ${readable(result.account.day141)}.` : `${days(result.account.left)} left in ${plan.data.situation.year}.`));
+  }
+  $("#checks").replaceChildren(...result.checks.map((check) => make("li", { class: check.level },
+    make("span", { class: "level" }, LEVELS[check.level]),
+    make("div", {}, make("h3", {}, check.title), make("p", {}, check.text, check.id === "insurance" ? " " : null, check.id === "insurance" ? make("a", { href: "https://ankommen-insurance.pages.dev/", rel: "noopener" }, "Read about student health insurance.") : null), ruleLinks(check.rules)))));
+  $("#fixes").replaceChildren();
+  if (result.fixes.length) {
+    $("#fixes").append(make("h3", {}, "What would make it fit"), make("ul", { class: "plain" }, ...result.fixes.map((fix) => make("li", {}, fix.text))));
+  }
+}
+
+// ---- Year ----
+
+function pick(index) {
+  picked = index;
+  renderYear();
+}
+
+function renderWeek() {
+  const box = $("#week");
+  if (picked === null) {
+    box.replaceChildren(make("p", { class: "hint" }, "Click a week to write down what you really worked. The immigration office can ask you for that record."));
+    return;
+  }
+  const week = current.weeks[picked];
+  const { log, year } = plan.data.situation;
+  const fields = Array.from({ length: 7 }, (_, i) => {
+    const date = addDays(week.monday, i);
+    const logged = Object.hasOwn(log, date);
+    return make("label", { class: logged ? "logged" : "" }, readable(date, false), make("input", {
+      type: "text", inputmode: "decimal", value: week.byWeekday[i], disabled: !date.startsWith(String(year)),
+      onchange: (event) => report(plan.logDay(date, event.target.value.trim() === "" ? null : asNumber(event.target.value))),
+    }), make("small", {}, logged ? "written down" : "planned"));
+  });
+  box.replaceChildren(make("div", { class: "week-panel" },
+    make("div", { class: "week-head" },
+      make("h3", {}, `Week ${week.week}: ${week.hours} hours cost ${days(week.cost)}`),
+      make("div", { class: "row" },
+        make("button", { type: "button", class: "quiet small", disabled: picked === 0, onclick: () => pick(picked - 1) }, "Week before"),
+        make("button", { type: "button", class: "quiet small", disabled: picked === current.weeks.length - 1, onclick: () => pick(picked + 1) }, "Week after"),
+        make("button", { type: "button", class: "quiet small", onclick: () => pick(null) }, "Close"))),
+    make("p", {}, `${weekNote(week)}. ${week.lecture ? "Lecture time" : "Semester break"}.`),
+    make("div", { class: "week-days" }, ...fields),
+    make("p", { class: "hint" }, "Enter the hours you really worked in jobs that use the account. 0 is a day off. Empty goes back to the plan.")));
+}
+
+function renderYear() {
+  const { situation } = plan.data;
+  const study = situation.permit === "study";
+  $("#chart").hidden = !study;
+  $("#year-lead").textContent = !study
+    ? "The account applies to student permits only. The table still shows your weekly hours."
+    : current.savedByWeekRule > 0
+      ? `Counting each week the cheaper way saves you ${days(current.savedByWeekRule)} this year.`
+      : "In this plan, counting by day is never dearer than the flat 2.5 days a week.";
+  if (study) {
+    drawYear($("#chart"), { weeks: current.weeks, usedDays: situation.usedDays, day141: current.account.day141, year: situation.year, picked }, pick);
+  }
+  renderWeek();
+  $("#table").replaceChildren(make("table", {},
+    make("thead", {}, make("tr", {}, ...["Week", "From", "Time", "Hours", "By day", "By week", "Costs", "Total", ""].map((title) => make("th", { scope: "col" }, title)))),
+    make("tbody", {}, ...current.weeks.map((week, i) => make("tr", { class: week.total > ACCOUNT_DAYS && study ? "over" : "" },
+      ...[week.week, readable(week.monday, false), week.lecture ? "Lectures" : "Break", week.hours, week.byDay, week.byWeek ?? "not open", week.cost, week.total].map((value) => make("td", {}, String(value))),
+      make("td", {}, make("button", { type: "button", class: "quiet small", "aria-label": `Open week ${week.week}`, onclick: () => { pick(i); $("#week").scrollIntoView({ block: "center" }); } }, "Open")))))));
+}
+
+function csv() {
+  const { situation } = plan.data;
+  const head = ["week", "monday", "period", ...Array.from({ length: 7 }, (_, i) => `${weekdayName(i)} hours`), "week hours", "days by day", "days by week", "days counted", "days used so far", "days written down"];
+  const rows = current.weeks.map((week) => [week.week, week.monday, week.lecture ? "lecture" : "break", ...week.byWeekday, week.hours, week.byDay, week.byWeek ?? "", week.cost, week.total, week.byWeekday.filter((_, i) => Object.hasOwn(situation.log, addDays(week.monday, i))).length]);
+  const url = URL.createObjectURL(new Blob([[head, ...rows].map((row) => row.join(",")).join("\r\n")], { type: "text/csv" }));
+  const link = make("a", { href: url, download: `working-days-${situation.year}.csv` });
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+// ---- Job ad ----
+
+function readTheAd() {
+  const box = $("#ad-result");
+  const reading = readAd($("#ad").value, plan.data.situation.year);
+  if (!reading.ok) {
+    box.replaceChildren(make("p", { class: "error" }, reading.reason));
+    return;
+  }
+  const { job, guesses } = draftJob(reading.terms, plan.data.situation.year);
+  const own = plan.data.example ? [] : plan.data.jobs;
+  const preview = assess(plan.data.situation, [...own, { ...job, id: "preview" }]);
+  const add = make("button", { type: "button", onclick: () => {
+    if (report(plan.setJob(job))) {
+      add.disabled = true;
+      add.textContent = "Added below";
+      $("#result").scrollIntoView({ block: "nearest" });
+    }
+  } }, own.length ? "Add it to my jobs" : "Check this job");
+  const reasons = preview.checks.filter((check) => check.level === preview.verdict).map((check) => check.title);
+  box.replaceChildren(...[
+    make("p", { class: `preview ${preview.verdict}` }, make("b", {}, preview.headline), ` ${reasons.join(". ")}.`),
+    reading.facts.length
+      ? make("dl", { class: "facts" }, ...reading.facts.flatMap((fact) => [make("dt", {}, fact.label), make("dd", {}, fact.value, make("q", {}, fact.quote))]))
+      : make("p", {}, "No hours, pay or dates found in this text."),
+    ...reading.warnings.map((warning) => make("p", { class: "warning" }, warning.text)),
+    guesses.length ? make("p", { class: "hint" }, `Not in the ad, so assumed: ${guesses.join(", ")}. You can change this below.`) : null,
+    add,
+  ].filter(Boolean));
+  if (reading.questions.length) {
+    const german = reading.questions.map((question) => question.de).join("\n");
+    box.append(make("details", { class: "questions", open: true },
+      make("summary", {}, "Ask the employer"),
+      make("ul", { class: "plain" }, ...reading.questions.map((question) => make("li", {}, make("span", { lang: "de" }, question.de), make("small", {}, question.en)))),
+      make("button", { type: "button", class: "quiet small", onclick: async (event) => {
+        const button = event.target;
+        try {
+          await navigator.clipboard.writeText(german);
+          button.textContent = "Copied";
+        } catch {
+          button.textContent = "Copying is blocked. Select the text instead.";
+        }
+      } }, "Copy in German")));
+  }
+}
+
+// ---- Rules ----
+
+function renderRules() {
+  $("#rules-lead").textContent = `Each answer above links to one of these. The quotes were compared with their sources on ${readable(CHECKED)}.`;
+  $("#rule-list").replaceChildren(...Object.entries(RULES).map(([id, rule]) => make("details", { id: `rule-${id}` },
+    make("summary", {}, make("b", {}, rule.title), make("span", {}, WEIGHT[rule.kind])),
+    make("p", {}, rule.plain),
+    make("blockquote", { lang: "de" }, rule.quote),
+    make("p", {}, make("a", { href: rule.url, rel: "noopener" }, rule.source)))));
+}
+
+// ---- Start ----
+
+function render() {
+  current = plan.assess();
+  renderInputs();
+  renderResult();
+  renderYear();
+  $("#undo").disabled = plan.history.length === 0;
+  $("#clear").disabled = Boolean(plan.data.example);
+}
+
+/** Redraw, and keep the keyboard where it was although the controls are new. */
+function refresh() {
+  const active = document.activeElement;
+  const label = active?.getAttribute("aria-label") || active?.closest("label")?.firstChild?.textContent;
+  const area = active?.closest("#jobs, #week, #lectures, #days-off");
+  render();
+  if (area && label) {
+    const match = [...area.querySelectorAll("input, select, button")].find((node) => (node.getAttribute("aria-label") || node.closest("label")?.firstChild?.textContent) === label);
+    match?.focus({ preventScroll: true });
+  }
+}
+
+$("#permit").addEventListener("change", (event) => report(plan.setSituation({ permit: event.target.value })));
+$("#year-select").addEventListener("change", (event) => {
+  picked = null;
+  report(plan.setSituation({ year: Number(event.target.value) }));
+});
+$("#university").addEventListener("change", (event) => {
+  report(plan.setSituation({ university: event.target.value || null }));
+  if (!event.target.value) {
+    $("#dates-details").open = true;
+  }
+});
+$("#used").addEventListener("change", (event) => report(plan.setSituation({ usedDays: asNumber(event.target.value) })));
+$("#add-lecture").addEventListener("click", () => {
+  const year = plan.data.situation.year;
+  report(plan.setSituation({ lectures: [...plan.data.situation.lectures, { from: `${year}-04-12`, to: `${year}-07-16` }] }));
+});
+$("#add-off").addEventListener("click", () => {
+  const year = plan.data.situation.year;
+  report(plan.setSituation({ daysOff: [...plan.data.situation.daysOff, { from: `${year}-08-02`, to: `${year}-08-15` }] }));
+});
+$("#add-job").addEventListener("click", () => report(plan.setJob(draftJob({ hoursPerWeek: 16 }, plan.data.situation.year, `Job ${plan.data.example ? 1 : plan.data.jobs.length + 1}`).job)));
+$("#read-ad").addEventListener("click", readTheAd);
+$("#sample-ad").addEventListener("click", () => {
+  $("#ad").value = SAMPLE_AD;
+  readTheAd();
+});
+$("#undo").addEventListener("click", () => report(plan.undo()));
+$("#csv").addEventListener("click", csv);
+$("#print").addEventListener("click", () => {
+  $("#table-details").open = true;
+  window.print();
+});
+$("#clear").addEventListener("click", async () => {
+  // The same dialog the assistant's request opens.
+  const { AssistantMount } = await import("../site.js");
+  const args = { expectedVersion: plan.version };
+  const content = AssistantMount.dialogContent({ action: "clear_plan", origin: location.origin, effect: "irreversible", arguments: args });
+  if (await new Promise((resolve) => { AssistantMount.openDialog(content, resolve); })) {
+    picked = null;
+    report(plan.clear(args.expectedVersion));
+  }
+});
+$("#network-url").textContent = new URL("day141", document.baseURI).href;
+plan.subscribe(refresh);
+renderRules();
+render();
+let width = window.innerWidth;
+window.addEventListener("resize", () => {
+  if (window.innerWidth !== width) {
+    width = window.innerWidth;
+    renderYear();
+  }
+});

@@ -1,0 +1,18 @@
+{
+  "protocol": "nsdeploy-link/v1",
+  "exports": [
+    {
+      "network": "day141",
+      "front_man": "job_desk",
+      "aliases": [
+        "day141",
+        "job_desk"
+      ],
+      "url": "day141"
+    }
+  ],
+  "imports": [],
+  "link_updates": {
+    "mode": "browser-local"
+  }
+}
