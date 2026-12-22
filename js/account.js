@@ -2,8 +2,18 @@
 // Pure functions: no page, no clock, no model. The page, the assistant and other agent
 // sites all get their numbers from here.
 import { ACCOUNT_DAYS, FLAT_WEEK, KINDS, MINIMUM_WAGE, PERMITS, WEEK_HOURS, YEARS, minijobLimit } from "./rules.js";
+import { UNIVERSITIES } from "./universities.js";
 import { addDays, daysBetween, isDate, isoWeek, mondayOf, readable, weekday } from "./dates.js";
 
+/** Longest legal week: ten hours on six working days (§§ 3 and 11 (2) ArbZG). */
+const LONGEST_WEEK = 60;
+/** Stretches of the year that lie in lecture time at nearly every German university. */
+const TERMS = [
+  { name: "January", from: "01-11", to: "01-29" },
+  { name: "May and June", from: "05-03", to: "06-30" },
+  { name: "November", from: "11-02", to: "11-30" },
+];
+const GUESSED = { hours: "the hours a week", days: "the days a week", kind: "the kind of work" };
 const FREE_KINDS = ["campus", "mandatory_internship"];
 const round = (value) => Math.round(value * 100) / 100;
 const sum = (list) => list.reduce((total, value) => total + value, 0);
@@ -85,6 +95,17 @@ export function isLectureWeek(monday, lectures) {
   return false;
 }
 
+/** The parts of the year with no lecture dates although a job has hours then. */
+export function missingTerms(situation, jobs) {
+  const { year, lectures, university } = situation;
+  return TERMS.filter(({ name, from, to }) => {
+    const [first, last] = [`${year}-${from}`, `${year}-${to}`];
+    return !(name === "January" && UNIVERSITIES[university]?.noJanuary)
+      && !lectures.some((period) => period.from <= last && period.to >= first)
+      && jobs.some((job) => !FREE_KINDS.includes(job.kind) && job.from <= last && job.to >= first);
+  }).map((term) => term.name);
+}
+
 /** The hours one job has on one day. Time off is zero. */
 function plannedHours(job, date, lecture, daysOff) {
   if (date < job.from || date > job.to || inside(daysOff, date)) {
@@ -125,6 +146,7 @@ export function runAccount(situation, jobs) {
     const inYear = dates.map((date) => date >= first && date <= last);
     const counted = [];
     const all = [];
+    let exempt = 0;
     for (const date of dates) {
       let account = 0;
       let free = 0;
@@ -132,6 +154,7 @@ export function runAccount(situation, jobs) {
         const hours = plannedHours(job, date, lecture, daysOff);
         if (FREE_KINDS.includes(job.kind)) {
           free += hours;
+          exempt += job.kind === "mandatory_internship" ? hours : 0;
         } else if (job.kind !== "freelance") {
           account += hours;
         }
@@ -164,6 +187,8 @@ export function runAccount(situation, jobs) {
       lecture,
       hours: round(sum(counted)),
       allHours: round(sum(all)),
+      // Internships the study rules require are free of social insurance.
+      insuredHours: round(sum(all) - exempt),
       byWeekday: counted,
       allByWeekday: all,
       inYear,
@@ -264,13 +289,14 @@ export function assess(situation, jobs) {
   const weekLimited = { language: "language_course", training: "training" }[situation.permit];
 
   if (study) {
-    if (situation.lectures.length === 0) {
-      add("ask", "lectures", "Lecture dates are missing", "Without them every week is counted as semester break, which is too generous. Add your university's lecture periods.", ["week_count"]);
+    const missing = missingTerms(situation, jobs);
+    if (missing.length) {
+      add("ask", "lectures", `No lecture dates for ${missing.join(", ")}`, "Those weeks are counted as semester break, which may be too generous. Add your university's lecture periods.", ["week_count"]);
     }
     if (account.used > ACCOUNT_DAYS) {
       add("stop", "account", `Over the account by ${days(account.used - ACCOUNT_DAYS)}`, `The plan costs ${days(account.used)} of 140. From ${readable(account.day141)}, you would need a permit from the immigration office before you work on.`, ["account", "more_days", "consequence"]);
     } else {
-      add("ok", "account", `${days(account.used)} of 140 used`, `${days(account.left)} stay free in ${situation.year}. Each week is counted the cheaper of the two ways.`, ["account", "cheaper"]);
+      add("ok", "account", `${days(account.used)} of 140 used`, `${days(account.left)} stay free in ${situation.year}. Each week is counted the cheaper of the two ways.`, ["account", "cheaper", "break_hours"]);
     }
   } else if (weekLimited) {
     const heavy = account.weeks.filter((week) => week.allHours > WEEK_HOURS);
@@ -286,21 +312,26 @@ export function assess(situation, jobs) {
   }
 
   for (const job of jobs) {
-    if (job.kind === "freelance" && situation.permit !== "eu") {
+    if (job.open?.length) {
+      add("ask", "guessed", `${name(job)}: ${job.open.map((id) => GUESSED[id]).join(" and ")} ${job.open.length > 1 ? "are" : "is"} a guess`, "The ad or the request did not say. The answer can change once you know, so ask the employer.", []);
+    }
+    if (job.kind === "freelance" && situation.permit === "other") {
+      add("ask", "freelance", `${name(job)}: does your permit allow self-employment?`, "Look for “selbständige Tätigkeit” or “Erwerbstätigkeit” on your permit or its extra sheet. If it says only “Beschäftigung”, freelance work needs permission first.", ["self_employed_permission"]);
+    } else if (job.kind === "freelance" && situation.permit !== "eu") {
       add("stop", "freelance", `${name(job)}: freelance work needs permission first`, "Your permit covers employment only. Ask the immigration office before you start. The days are not in the account above.", ["self_employed", "self_employed_permission", "consequence"]);
     }
     if (study && job.kind === "campus") {
       add("watch", "campus", `${name(job)}: costs no days, if it is a student side job`, "Ask the employer to confirm in writing that it is a “studentische Nebentätigkeit”. A cafeteria or office job on campus may not be one.", ["campus_job"]);
     }
     if (study && job.kind === "mandatory_internship") {
-      add("watch", "mandatory", `${name(job)}: costs no days, if your study rules require it`, "Keep the page of your study rules, or a note from your university, that says the internship is mandatory and how long it must be.", ["mandatory_internship"]);
+      add("watch", "mandatory", `${name(job)}: costs no days, if your study rules require it`, "Keep the page of your study rules, or a note from your university, that says the internship is mandatory and how long it must be.", ["mandatory_internship", "insurance_internship"]);
     }
     if (study && job.kind === "voluntary_internship") {
-      add("ask", "voluntary", `${name(job)}: ask your immigration office first`, "The days are counted above. At least one city says a voluntary internship also needs approval.", ["voluntary_internship"]);
+      add("ask", "voluntary", `${name(job)}: ask your immigration office first`, "The days are counted above. Leipzig says a voluntary internship also needs approval, but counts no days for one your university recommends for your subject. Offices differ.", ["voluntary_internship"]);
     }
     addPayChecks(add, job, situation, name(job));
   }
-  addTimeChecks(add, account, study);
+  addTimeChecks(add, account, situation.permit);
 
   const order = ["stop", "ask", "watch", "ok"];
   checks.sort((a, b) => order.indexOf(a.level) - order.indexOf(b.level));
@@ -361,7 +392,7 @@ function addPayChecks(add, job, situation, label) {
   }
 }
 
-function addTimeChecks(add, account, study) {
+function addTimeChecks(add, account, permit) {
   const worked = account.weeks.filter((week) => week.allHours > 0);
   const longest = Math.max(0, ...worked.flatMap((week) => week.allByWeekday));
   if (longest > 10) {
@@ -369,13 +400,19 @@ function addTimeChecks(add, account, study) {
   } else if (longest > 8) {
     add("watch", "long_day", `Days of ${round(longest)} hours`, "More than 8 hours is fine only if your average over six months stays at 8 or less.", ["daily_hours"]);
   }
+  const longestWeek = Math.max(0, ...worked.map((week) => week.allHours));
+  if (longestWeek > LONGEST_WEEK) {
+    add("stop", "long_week", `A ${longestWeek}-hour week is not allowed`, "Sixty hours is the limit for one week, over all your jobs together.", ["daily_hours"]);
+  } else if (longestWeek > 48) {
+    add("watch", "long_week", `Weeks of ${longestWeek} hours`, "More than 48 hours is fine only for a while: the average over six months must stay at 48 or less.", ["daily_hours"]);
+  }
   if (worked.some((week) => week.allByWeekday[6] > 0)) {
     add("watch", "sunday", "There is Sunday work in the plan", "Restaurants, hotels, hospitals and events may do this. Most shops and offices may not.", ["sunday"]);
   }
-  const heavy = worked.filter((week) => week.allHours > WEEK_HOURS);
+  const heavy = worked.filter((week) => week.insuredHours > WEEK_HOURS);
   const heavyLecture = heavy.filter((week) => week.lecture);
-  if (study && heavyLecture.length) {
-    add("watch", "insurance", `${heavyLecture.length} lecture ${heavyLecture.length === 1 ? "week" : "weeks"} above 20 hours`, "Your permit allows this while days last, but you may lose student status in health insurance. Ask your health insurer before you sign.", ["insurance_20h", "week_count"]);
+  if (["study", "eu"].includes(permit) && heavyLecture.length) {
+    add("watch", "insurance", `${heavyLecture.length} lecture ${heavyLecture.length === 1 ? "week" : "weeks"} above 20 hours`, `${permit === "study" ? "Your permit allows this while days last, but you" : "If you are a student, you"} may lose student status in health insurance. Ask your health insurer before you sign.`, ["insurance_20h", "week_count"]);
   } else if (heavy.length > 26) {
     add("watch", "insurance", `${heavy.length} weeks above 20 hours`, "Above 26 such weeks in 12 months, you are usually insured as an employee and not as a student. Ask your health insurer.", ["insurance_20h"]);
   }

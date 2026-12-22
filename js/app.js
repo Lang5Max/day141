@@ -1,6 +1,6 @@
 // The page: shows the plan and turns every control into a call on it.
 import { assess, days } from "./account.js";
-import { draftJob, readAd } from "./ad-reader.js";
+import { draftJob, questions, readAd } from "./ad-reader.js";
 import { drawYear, weekNote } from "./chart.js";
 import { addDays, readable, weekdayName } from "./dates.js";
 import { plan } from "./plan.js";
@@ -22,6 +22,7 @@ Selbstständige Arbeitsweise und gute Deutschkenntnisse setzen wir voraus.`;
 
 let picked = null;
 let current = null;
+let ad = null;
 
 /** Build an element: make("p", {class: "x"}, "text", child). */
 function make(tag, attributes = {}, ...children) {
@@ -50,7 +51,8 @@ function report(result) {
   box.hidden = result.ok;
   box.textContent = result.ok ? "" : result.reason;
   if (!result.ok) {
-    renderInputs();
+    // Put the old value back, and keep the keyboard on the field that was refused.
+    refresh();
   }
   return result.ok;
 }
@@ -98,6 +100,7 @@ function jobCard(job) {
   options(kind, Object.entries(KINDS), job.kind);
   return make("fieldset", { class: "job" },
     make("legend", {}, job.name || "Job"),
+    job.open?.length ? make("p", { class: "guess" }, `Still a guess: ${job.open.map((id) => ({ hours: "hours", days: "days a week", kind: "kind of work" })[id]).join(", ")}. `, make("button", { type: "button", class: "quiet small", onclick: () => report(plan.setJob({ id: job.id, open: [] })) }, "It is right")) : null,
     make("div", { class: "grid2" },
       make("label", {}, "Name ", make("input", { type: "text", maxlength: 60, value: job.name, onchange: set("name") })),
       make("label", {}, "Kind of work ", kind),
@@ -108,14 +111,17 @@ function jobCard(job) {
       make("caption", {}, "Hours a day, without breaks"),
       make("thead", {}, make("tr", {}, make("td", {}), ...Array.from({ length: 7 }, (_, i) => make("th", { scope: "col" }, weekdayName(i))), make("th", { scope: "col" }, "Week"))),
       make("tbody", {}, hoursRow(job, "lectureHours", "Lecture time"), hoursRow(job, "breakHours", "Semester break")))),
-    make("button", { type: "button", class: "quiet small", onclick: () => report(plan.dropJob(job.id)) }, "Take this job out"));
+    make("button", { type: "button", class: "quiet small", onclick: () => {
+      report(plan.dropJob(job.id));
+      $("#add-job").focus({ preventScroll: true });
+    } }, "Take this job out"));
 }
 
 function renderInputs() {
   const { situation, jobs, example } = plan.data;
   options($("#permit"), Object.entries(PERMITS), situation.permit);
   options($("#year-select"), YEARS.map((year) => [year, year]), situation.year);
-  options($("#university"), [["", "Another, I enter the dates"], ...(situation.year === 2027 ? Object.entries(UNIVERSITIES).map(([id, entry]) => [id, entry.name]) : [])], situation.university || "");
+  options($("#university"), [["", "Another, I enter the dates"], ...Object.entries(UNIVERSITIES).map(([id, entry]) => [id, entry.name])], situation.university || "");
   $("#used").value = situation.usedDays;
   const university = UNIVERSITIES[situation.university];
   $("#lecture-source").replaceChildren(...(university
@@ -227,38 +233,95 @@ function csv() {
 
 // ---- Job ad ----
 
+/** The fields of a reading: what the ad says, and what the visitor corrects. */
+const AD_FIELDS = [
+  ["kind", "Kind of work"],
+  ["hoursPerWeek", "Hours a week, lecture time"],
+  ["breakHoursPerWeek", "Hours a week, semester break"],
+  ["daysPerWeek", "Days a week"],
+  ["rate", "Pay an hour before tax, €"],
+  ["from", "First day"],
+  ["to", "Last day"],
+];
+
 function readTheAd() {
-  const box = $("#ad-result");
   const reading = readAd($("#ad").value, plan.data.situation.year);
   if (!reading.ok) {
-    box.replaceChildren(make("p", { class: "error" }, reading.reason));
+    ad = null;
+    $("#ad-result").replaceChildren(make("p", { class: "error" }, reading.reason));
     return;
   }
-  const { job, guesses } = draftJob(reading.terms, plan.data.situation.year);
+  ad = { ...reading, terms: { ...reading.terms }, edited: new Set() };
+  renderAd();
+}
+
+/** One field of the reading, with the words it was read from or the guess in its place. */
+function adField([key, label], job) {
+  const { terms, facts, edited } = ad;
+  const quote = facts.find((fact) => fact.field === key || (key === "rate" && fact.field === "monthly") || (key === "to" && fact.field === "from" && terms.to));
+  const known = terms[key] !== undefined && terms[key] !== null && !(key === "kind" && terms.kindUnclear);
+  const guess = { hoursPerWeek: "20", daysPerWeek: String(job.lectureHours.filter(Boolean).length), breakHoursPerWeek: "the same", from: readable(job.from), to: readable(job.to), kind: "a normal job" }[key];
+  const change = (event) => {
+    const value = event.target.value.trim();
+    const number = !["kind", "from", "to"].includes(key);
+    edited.add(key);
+    if (key === "kind") {
+      terms.kindUnclear = false;
+    }
+    if (value === "") {
+      delete terms[key];
+    } else {
+      terms[key] = number ? asNumber(value) : value;
+    }
+    renderAd();
+    $(`#ad-${key}`).focus({ preventScroll: true });
+  };
+  let input;
+  if (key === "kind") {
+    input = make("select", { id: "ad-kind", onchange: change });
+    options(input, [["", "Not clear yet"], ...Object.entries(KINDS)], known ? terms.kind : "");
+  } else {
+    const date = key === "from" || key === "to";
+    input = make("input", { id: `ad-${key}`, type: date ? "date" : "text", inputmode: date ? null : "decimal", value: known ? terms[key] : "", onchange: change });
+  }
+  const source = edited.has(key) ? "Set by you"
+    : known && quote ? make("q", {}, quote.quote)
+      : guess ? `Not in the ad. Counted as ${guess}.` : "Not in the ad.";
+  return make("label", { class: known ? "" : "open" }, `${label} `, input, make("small", {}, source));
+}
+
+function renderAd() {
+  const box = $("#ad-result");
+  const { year } = plan.data.situation;
   const own = plan.data.example ? [] : plan.data.jobs;
+  const { job, guesses } = draftJob(ad.terms, year, undefined, own);
   const preview = assess(plan.data.situation, [...own, { ...job, id: "preview" }]);
-  const add = make("button", { type: "button", onclick: () => {
+  const add = make("button", { type: "button", disabled: !preview.ok, onclick: () => {
     if (report(plan.setJob(job))) {
       add.disabled = true;
       add.textContent = "Added below";
       $("#result").scrollIntoView({ block: "nearest" });
     }
   } }, own.length ? "Add it to my jobs" : "Check this job");
-  const reasons = preview.checks.filter((check) => check.level === preview.verdict).map((check) => check.title);
+  const reasons = preview.ok ? preview.checks.filter((check) => check.level === preview.verdict).map((check) => check.title) : [];
+  const spreadNote = guesses.find((guess) => guess.startsWith("its days"));
   box.replaceChildren(...[
-    make("p", { class: `preview ${preview.verdict}` }, make("b", {}, preview.headline), ` ${reasons.join(". ")}.`),
-    reading.facts.length
-      ? make("dl", { class: "facts" }, ...reading.facts.flatMap((fact) => [make("dt", {}, fact.label), make("dd", {}, fact.value, make("q", {}, fact.quote))]))
-      : make("p", {}, "No hours, pay or dates found in this text."),
-    ...reading.warnings.map((warning) => make("p", { class: "warning" }, warning.text)),
-    guesses.length ? make("p", { class: "hint" }, `Not in the ad, so assumed: ${guesses.join(", ")}. You can change this below.`) : null,
+    make("h3", {}, "What the ad says"),
+    make("p", { class: "hint" }, "Correct anything that is wrong. The answer follows."),
+    make("div", { class: "grid2 ad-fields" }, ...AD_FIELDS.map((field) => adField(field, job))),
+    ...ad.warnings.map((warning) => make("p", { class: "warning" }, warning.text)),
+    preview.ok
+      ? make("p", { class: `preview ${preview.verdict}` }, make("b", {}, preview.headline), ` ${reasons.join(". ")}.`)
+      : make("p", { class: "error" }, preview.reason),
+    spreadNote ? make("p", { class: "hint" }, `Counted together with your other jobs: ${spreadNote}.`) : null,
     add,
   ].filter(Boolean));
-  if (reading.questions.length) {
-    const german = reading.questions.map((question) => question.de).join("\n");
+  const open = questions(ad.terms);
+  if (open.length) {
+    const german = open.map((question) => question.de).join("\n");
     box.append(make("details", { class: "questions", open: true },
       make("summary", {}, "Ask the employer"),
-      make("ul", { class: "plain" }, ...reading.questions.map((question) => make("li", {}, make("span", { lang: "de" }, question.de), make("small", {}, question.en)))),
+      make("ul", { class: "plain" }, ...open.map((question) => make("li", {}, make("span", { lang: "de" }, question.de), make("small", {}, question.en)))),
       make("button", { type: "button", class: "quiet small", onclick: async (event) => {
         const button = event.target;
         try {
@@ -325,7 +388,7 @@ $("#add-off").addEventListener("click", () => {
   const year = plan.data.situation.year;
   report(plan.setSituation({ daysOff: [...plan.data.situation.daysOff, { from: `${year}-08-02`, to: `${year}-08-15` }] }));
 });
-$("#add-job").addEventListener("click", () => report(plan.setJob(draftJob({ hoursPerWeek: 16 }, plan.data.situation.year, `Job ${plan.data.example ? 1 : plan.data.jobs.length + 1}`).job)));
+$("#add-job").addEventListener("click", () => report(plan.setJob(draftJob({ kind: "regular", hoursPerWeek: 16 }, plan.data.situation.year, `Job ${plan.data.example ? 1 : plan.data.jobs.length + 1}`, plan.data.example ? [] : plan.data.jobs).job)));
 $("#read-ad").addEventListener("click", readTheAd);
 $("#sample-ad").addEventListener("click", () => {
   $("#ad").value = SAMPLE_AD;

@@ -87,3 +87,50 @@ test("a huge or empty text is handled", () => {
   readAd(" ".repeat(11990) + "ab 1", 2027);
   assert.ok(Date.now() - start < 1500, `${Date.now() - start} ms`);
 });
+
+// Ads an independent review found misread before the first release: text, then terms.
+const MISREAD = [
+  ["Produktionshelfer: Mo-Fr 6:00-14:00 Uhr, 14,90€/Stunde", { hoursPerWeek: 40, daysPerWeek: 5, rate: 14.9 }],
+  ["Teilzeit (24 Std.) an 3 Tagen, Stundenlohn 14,75 €, Beginn 01.03.2027", { hoursPerWeek: 24, daysPerWeek: 3, rate: 14.75, from: "2027-03-01" }],
+  ["Marketing, freie Mitarbeit, 18 € pro Stunde, 8 Stunden pro Woche", { kind: "freelance" }],
+  ["Freier Mitarbeiter (m/w/d) gesucht, 20 Std./Woche", { kind: "freelance" }],
+  ["Nachhilfelehrer als Honorarkraft, 10 Std./Woche", { kind: "freelance" }],
+  ["Kurier (selbstständig), 20 Std./Woche, 16 € pro Stunde", { kind: "freelance" }],
+  ["Contractor role, you invoice us monthly, 20 hours per week", { kind: "freelance" }],
+  ["Vollzeit im Lager, 1.900 €/Monat brutto, unbefristet", { hoursPerWeek: 40, monthly: 1900, rate: 10.96 }],
+  ["Teilzeit 20 Std./Woche, 1.300 € pro Monat brutto", { monthly: 1300, rate: 15 }],
+  ["Part-time, 20 hours a week, 2,000 EUR per month", { monthly: 2000 }],
+  ["Kein Gewerbeschein nötig! Du bekommst eine Festanstellung, 20 Std./Woche", { kind: "regular" }],
+  ["Part-time job, no freelancers please. 20 hours per week", { kind: "regular" }],
+  ["Pflichtpraktikum nicht erforderlich – Werkstudent 20 Std./Woche", { kind: "regular" }],
+  ["Studentische Hilfskraft für unsere Steuerkanzlei, 15 Std./Woche", { kind: "regular" }],
+  ["Student assistant for our dental practice, 15 hours per week", { kind: "regular" }],
+  ["Ferienjob 01.08.–30.09.2027, 38,5 Std., 16 €/h", { hoursPerWeek: 38.5, from: "2027-08-01", to: "2027-09-30" }],
+  ["Aushilfe vom 1. August bis 30. September 2027, Vollzeit", { hoursPerWeek: 40, from: "2027-08-01", to: "2027-09-30" }],
+  ["Aushilfe Oktober bis Dezember 2027, 20 Std./Woche", { from: "2027-10-01", to: "2027-12-31" }],
+  ["Unser Team arbeitet 40 Stunden pro Woche, du 20 Stunden", { hoursPerWeek: 20 }],
+  ["Minijob, 16 Std. Wochenarbeitszeit verteilt auf 4 Tage", { hoursPerWeek: 16, daysPerWeek: 4 }],
+  ["Zuschlag 3,65 € pro Stunde nachts. Grundlohn 15 €. Teilzeit", { rate: 15 }],
+  ["Aushilfe, 14 Euro 60 pro Stunde, 10 Std./Woche", { rate: 14.6 }],
+  ["Kellner, Minijob, 2 Abende pro Woche à 6 Stunden", { hoursPerWeek: 12, daysPerWeek: 2 }],
+];
+
+for (const [text, expected] of MISREAD) {
+  test(`reads: ${text.slice(0, 60)}`, () => {
+    const found = terms(text);
+    for (const [key, value] of Object.entries(expected)) {
+      assert.equal(found[key], value, `${key} in ${JSON.stringify(found)}`);
+    }
+  });
+}
+
+test("a second job goes on free weekdays", () => {
+  const first = draftJob({ kind: "regular", hoursPerWeek: 16, daysPerWeek: 2 }, 2027).job;
+  const second = draftJob({ kind: "regular", hoursPerWeek: 8, daysPerWeek: 1 }, 2027, "Second", [first]);
+  assert.deepEqual(second.job.lectureHours, [0, 0, 8, 0, 0, 0, 0]);
+  assert.ok(second.guesses.some((guess) => guess.includes("weekdays")));
+});
+
+test("missing hours and kind stay open", () => {
+  assert.deepEqual(draftJob(terms("Nette Leute für den Laden gesucht, 15 € pro Stunde"), 2027).job.open, ["hours", "kind"]);
+});

@@ -1,10 +1,10 @@
 // The working-day account, checked against cases worked out by hand.
 import assert from "node:assert/strict";
 import test from "node:test";
-import { assess, dayCost, monthlyPay, runAccount } from "../js/account.js";
+import { assess, dayCost, missingTerms, monthlyPay, runAccount } from "../js/account.js";
 import { spread } from "../js/ad-reader.js";
 import { isDate, isoWeek, mondayOf, weekday } from "../js/dates.js";
-import { lecturesOf } from "../js/plan.js";
+import { UNIVERSITIES, lecturesOf } from "../js/universities.js";
 import { minijobLimit } from "../js/rules.js";
 
 const situation = (patch = {}) => ({ permit: "study", year: 2027, usedDays: 0, daysOff: [], log: {}, lectures: lecturesOf("frankfurt"), ...patch });
@@ -97,7 +97,8 @@ test("campus jobs and mandatory internships cost no days but count for insurance
     const result = assess(situation(), [job(spread(24, 3), { kind })]);
     assert.equal(result.account.used, 0);
     assert.equal(result.verdict, "watch");
-    assert.ok(check(result, "insurance"));
+    // The pension insurance page: a mandatory internship is free of social insurance.
+    assert.equal(Boolean(check(result, "insurance")), kind === "campus");
   }
 });
 
@@ -153,4 +154,55 @@ test("bad input is refused with a reason", () => {
 
 test("missing lecture dates are pointed out", () => {
   assert.equal(check(assess(situation({ lectures: [] }), [job(spread(16, 2))]), "lectures").level, "ask");
+});
+
+// Cases an independent review found before the first release.
+const ids = (result) => result.checks.map((entry) => `${entry.level}:${entry.id}`);
+
+test("a guess never ends in a plain yes", () => {
+  assert.equal(assess(situation(), [job(spread(10, 2), { open: ["kind"] })]).verdict, "ask");
+  assert.equal(assess(situation(), [job(spread(20, 3), { open: ["hours", "days"] })]).verdict, "ask");
+});
+
+test("a missing semester is named, but only if the job runs then", () => {
+  const lectures = [{ from: "2027-10-11", to: "2028-02-11" }];
+  assert.match(check(assess(situation({ lectures }), [job(spread(16, 2))]), "lectures").title, /January, May and June/);
+  assert.equal(check(assess(situation({ lectures }), [job(spread(16, 2), { from: "2027-10-01" })]), "lectures"), undefined);
+});
+
+test("every university covers each year, or the page says what is missing", () => {
+  for (const [id, entry] of Object.entries(UNIVERSITIES)) {
+    assert.match(entry.url, /^https:/);
+    for (const [i, [from, to]] of entry.lectures.entries()) {
+      assert.ok(isDate(from) && isDate(to) && from < to, `${id} ${from}`);
+      assert.ok(i === 0 || entry.lectures[i - 1][1] < from, `${id} order`);
+      const weeks = (Date.parse(to) - Date.parse(from)) / 6048e5;
+      assert.ok(weeks > 12 && weeks < 19, `${id} ${from}: ${weeks} weeks`);
+    }
+    const found = missingTerms(situation({ university: id, lectures: lecturesOf(id, 2027) }), [job(spread(16, 2))]);
+    assert.deepEqual(found, id === "berlin_tu" ? ["November"] : [], id);
+  }
+  const old = missingTerms({ year: 2026, university: "darmstadt", lectures: lecturesOf("darmstadt", 2026) }, [job(spread(16, 2), { from: "2026-01-01", to: "2026-12-31" })]);
+  assert.deepEqual(old, ["January", "May and June"]);
+});
+
+test("40 hours from January to September 2026 do not pass", () => {
+  const result = assess(situation({ year: 2026, lectures: lecturesOf("frankfurt", 2026) }), [job(spread(40, 5), { from: "2026-01-01", to: "2026-09-30" })]);
+  assert.equal(result.verdict, "stop");
+  assert.ok(result.account.used > 140);
+});
+
+test("EU students hear about the 20-hour insurance rule", () => {
+  assert.ok(ids(assess(situation({ permit: "eu" }), [job(spread(30, 4), { from: "2027-04-01", to: "2027-07-31" })])).includes("watch:insurance"));
+});
+
+test("an unknown permit with freelance work is a question, not a no", () => {
+  assert.equal(check(assess(situation({ permit: "other" }), [job(spread(10, 2), { kind: "freelance" })]), "freelance").level, "ask");
+});
+
+test("60 hours is the most for one week", () => {
+  const level = (hours) => check(assess(situation({ permit: "eu" }), [job(hours)]), "long_week")?.level;
+  assert.equal(level(Array(7).fill(10)), "stop");
+  assert.equal(level([10, 10, 10, 10, 10, 10, 0]), "watch");
+  assert.equal(level([8, 8, 8, 8, 8, 8, 0]), undefined);
 });

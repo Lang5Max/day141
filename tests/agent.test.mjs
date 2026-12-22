@@ -44,13 +44,13 @@ test("the assistant checks a job with the page's calculator and changes nothing"
   assert.equal(receipt.status, "succeeded");
   assert.equal(receipt.result.verdict, "stop");
   assert.equal(receipt.result.account.day141, "2027-12-20");
-  assert.deepEqual(receipt.result.assumed, ["normal employment"]);
+  assert.deepEqual(receipt.result.assumed, ["a student permit under § 16b", "the year 2027", "no days used yet this year", "the 2027 lecture dates of Goethe University Frankfurt", "normal employment"]);
   assert.equal(plan.version, before);
 });
 
 test("the ad reader works from chat text", async () => {
   const model = await run([{ tool: "website_read_job_ad", arguments: { text: "Kurier auf selbstständiger Basis, 20 Std./Woche, 18 € pro Stunde" } }, { text: "done" }]);
-  assert.equal(model.toolResults(1)[0].result.terms.kind, "freelance");
+  assert.equal(model.toolResults(1)[0].result.job.kind, "freelance");
 });
 
 test("a job added by the assistant shows in the plan, and undo takes it back", async () => {
@@ -127,4 +127,53 @@ test("a plan survives a reload, and broken storage falls back to the example", (
   assert.equal(new Plan(storage).data.situation.usedDays, 7.5);
   store.set("day141.plan.v1", '{"situation":{},"jobs":3}');
   assert.equal(new Plan(storage).data.example, true);
+});
+
+test("the terms of an ad fit check_job as they are", async () => {
+  const model = await run([{ tool: "website_read_job_ad", arguments: { text: "Werkstudent, 24 Std./Woche an 3 Tagen, 15,20 € pro Stunde, ab 01.02.2027 bis 31.12.2027" } }, { text: "done" }]);
+  const { job } = model.toolResults(1)[0].result;
+  const checked = await run([{ tool: "website_check_job", arguments: job }, { text: "done" }]);
+  assert.equal(checked.toolResults(1)[0].status, "succeeded");
+  assert.ok(checked.toolResults(1)[0].result.account.used > 100);
+});
+
+test("changing one term of a job keeps the others", async () => {
+  const mine = new Plan();
+  assert.ok(mine.data.example);
+  await run([{ tool: "website_set_job", arguments: { name: "Bakery", kind: "regular", hoursPerWeek: 12, weekdays: ["Mon", "Fri"], hourlyPay: 15, from: "2027-03-01", to: "2027-09-30" } }, { text: "done" }]);
+  const { id } = plan.data.jobs[0];
+  await run([{ tool: "website_set_job", arguments: { id, hoursPerWeek: 8 } }, { text: "done" }]);
+  const [job] = plan.data.jobs;
+  assert.deepEqual(job.lectureHours, [4, 0, 0, 0, 4, 0, 0]);
+  assert.deepEqual([job.rate, job.from, job.to, job.name], [15, "2027-03-01", "2027-09-30", "Bakery"]);
+  const refused = await run([{ tool: "website_set_job", arguments: { name: "No hours" } }, { text: "done" }]);
+  assert.equal(refused.toolResults(1)[0].result.ok, false);
+});
+
+test("each year keeps its own days, log and lecture dates", () => {
+  const mine = new Plan();
+  mine.setSituation({ usedDays: 30 });
+  mine.logDay("2027-03-01", 5);
+  const before = mine.assess().account.used;
+  mine.setSituation({ year: 2026 });
+  assert.equal(mine.data.situation.usedDays, 0);
+  assert.deepEqual(mine.data.situation.log, {});
+  assert.equal(mine.data.situation.lectures.length, 3);
+  mine.setSituation({ year: 2027 });
+  assert.equal(mine.data.situation.usedDays, 30);
+  assert.equal(mine.assess().account.used, before);
+});
+
+test("leaving a university takes its dates along", () => {
+  const mine = new Plan();
+  mine.setSituation({ university: null });
+  assert.deepEqual(mine.data.situation.lectures, []);
+  assert.ok(mine.assess().checks.some((check) => check.id === "lectures" && check.level === "ask"));
+});
+
+test("the bridge judges 2026 with 2026 lecture dates", () => {
+  const shared = new Map();
+  registerBridge({ register: (entry) => shared.set(entry.name, entry) });
+  const result = shared.get("check_job").execute({ kind: "regular", hoursPerWeek: 40, daysPerWeek: 5, hourlyPay: 15, year: 2026, university: "frankfurt", from: "2026-01-01", to: "2026-09-30" });
+  assert.equal(result.verdict, "stop");
 });

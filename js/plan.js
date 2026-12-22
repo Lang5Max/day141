@@ -2,8 +2,8 @@
 // It lives in this browser only. The page's controls and the assistant change it through
 // the same methods, and each method checks the whole plan before it changes anything.
 import { assess, validate } from "./account.js";
-import { UNIVERSITIES } from "./universities.js";
-import { PERMITS } from "./rules.js";
+import { UNIVERSITIES, lecturesOf } from "./universities.js";
+import { PERMITS, YEARS } from "./rules.js";
 import { isDate } from "./dates.js";
 import { spread } from "./ad-reader.js";
 
@@ -11,9 +11,17 @@ const STORAGE_KEY = "day141.plan.v1";
 const UNDO_STEPS = 30;
 const copy = (value) => JSON.parse(JSON.stringify(value));
 
-/** The lecture periods of a university as {from, to} objects. */
-export function lecturesOf(id) {
-  return Object.hasOwn(UNIVERSITIES, id) ? UNIVERSITIES[id].lectures.map(([from, to]) => ({ from, to })) : [];
+/**
+ * The situation in another year. Days used, time off, logged hours and lecture dates belong
+ * to one year each, so they are put away in `years` and come back when the year does.
+ */
+export function switchYear(situation, year) {
+  if (year === situation.year) {
+    return situation;
+  }
+  const { usedDays, daysOff, log, lectures, university = null, years = {}, ...rest } = situation;
+  const { [year]: kept, ...others } = { ...years, [situation.year]: { usedDays, daysOff, log, lectures, university } };
+  return { ...rest, year, usedDays: 0, daysOff: [], log: {}, university, lectures: lecturesOf(university, year), ...kept, years: others };
 }
 
 /** A made-up plan, so a first visit shows what the site does. */
@@ -84,17 +92,18 @@ export class Plan {
     if (patch.university !== undefined && patch.university !== null && patch.university !== "" && !Object.hasOwn(UNIVERSITIES, patch.university)) {
       return { ok: false, reason: `This site has lecture dates for: ${Object.values(UNIVERSITIES).map((u) => u.name).join(", ")}. For another university, enter the lecture periods.`, field: "university" };
     }
-    if (patch.university) {
-      next.situation.lectures = lecturesOf(patch.university);
+    const { year = next.situation.year, ...others } = patch;
+    if (!YEARS.includes(year)) {
+      return { ok: false, reason: `This site knows the rules for ${YEARS.join(" and ")}.`, field: "year" };
     }
-    Object.assign(next.situation, patch);
-    if (patch.lectures && !patch.university) {
-      next.situation.university = null;
+    next.situation = switchYear(next.situation, year);
+    if (others.university !== undefined) {
+      // Another university's dates must not stay behind.
+      next.situation.lectures = lecturesOf(others.university, year);
     }
-    // The stored university dates are for 2027 only.
-    if (next.situation.year !== 2027 && next.situation.university) {
+    Object.assign(next.situation, others);
+    if (others.lectures) {
       next.situation.university = null;
-      next.situation.lectures = next.situation.lectures.filter((period) => period.from.startsWith("2026"));
     }
     return this.commit(next);
   }
@@ -107,7 +116,10 @@ export class Plan {
       return { ok: false, reason: `There is no job with the id ${job.id}.`, field: "id" };
     }
     if (index >= 0) {
-      next.jobs[index] = { ...next.jobs[index], ...job };
+      // What the visitor sets is no longer a guess.
+      const settled = [job.lectureHours || job.breakHours ? ["hours", "days"] : [], job.kind ? ["kind"] : []].flat();
+      const open = (next.jobs[index].open || []).filter((id) => !settled.includes(id));
+      next.jobs[index] = { ...next.jobs[index], open, ...job };
     } else {
       if (next.example) {
         next.jobs = [];
@@ -189,7 +201,7 @@ export class Plan {
   /** The plan and its result as plain data, without the 53 weeks. */
   getState() {
     const { weeks, ...result } = this.assess();
-    const { log, university, ...situation } = this.data.situation;
+    const { log, university, years, ...situation } = this.data.situation;
     return copy({
       version: this.version,
       example: Boolean(this.data.example),

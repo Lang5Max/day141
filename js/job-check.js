@@ -1,20 +1,23 @@
 // One-off checks and rule look-ups, for the assistant here and for other agent sites.
 import { assess } from "./account.js";
 import { draftJob } from "./ad-reader.js";
-import { lecturesOf } from "./plan.js";
+import { switchYear } from "./plan.js";
 import { CHECKED, KINDS, PERMITS, RULES, YEARS } from "./rules.js";
-import { UNIVERSITIES } from "./universities.js";
+import { UNIVERSITIES, lecturesOf } from "./universities.js";
 
 export const DISCLAIMER = "Computed from the published rules. Not legal advice: the immigration office decides.";
 
 const text = (description, max = 80) => ({ type: "string", maxLength: max, description });
 const count = (minimum, maximum, description) => ({ type: "number", minimum, maximum, description });
 
+const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+
 /** The input fields that describe a job, shared by check_job and set_job. */
 export const JOB_FIELDS = {
-  kind: { type: "string", enum: Object.keys(KINDS), description: "regular = employment, working student or minijob; campus = student assistant at a university or research institute; freelance = own invoice, trade licence, most delivery gigs." },
+  kind: { type: "string", enum: Object.keys(KINDS), description: "regular = employment, working student or minijob; campus = student assistant at a university or research institute; freelance = own invoice, trade licence, most delivery gigs. Leave it out if nobody said, and the result asks for it." },
   hoursPerWeek: count(0.5, 80, "Hours a week in lecture time."),
   daysPerWeek: { type: "integer", minimum: 1, maximum: 7, description: "Working days a week. It changes the result above 20 hours." },
+  weekdays: { type: "array", minItems: 1, maxItems: 7, items: { type: "string", enum: WEEKDAYS }, description: "Only if the weekdays are fixed. Replaces daysPerWeek." },
   breakHoursPerWeek: count(0, 80, "Hours a week in the semester break, if different."),
   hourlyPay: count(0, 1000, "Euros an hour before tax."),
   from: text("First day, YYYY-MM-DD.", 10),
@@ -37,14 +40,29 @@ export const CHECK_SCHEMA = {
 
 /** Turn tool arguments into terms the ad reader's draft also uses. */
 export function termsOf(args) {
+  const weekdays = args.weekdays && [...new Set(args.weekdays)].map((name) => WEEKDAYS.indexOf(name));
   return {
     kind: args.kind,
     hoursPerWeek: args.hoursPerWeek,
-    daysPerWeek: args.daysPerWeek,
+    daysPerWeek: weekdays?.length || args.daysPerWeek,
+    weekdays,
     breakHoursPerWeek: args.breakHoursPerWeek,
     rate: args.hourlyPay,
     from: args.from,
     to: args.to,
+  };
+}
+
+/** The other way round: what an ad says, under the names check_job and set_job take. */
+export function argsOf(terms) {
+  return {
+    ...(terms.kind && !terms.kindUnclear && { kind: terms.kind }),
+    hoursPerWeek: terms.hoursPerWeek,
+    daysPerWeek: terms.daysPerWeek,
+    breakHoursPerWeek: terms.breakHoursPerWeek,
+    hourlyPay: terms.rate,
+    from: terms.from,
+    to: terms.to,
   };
 }
 
@@ -54,34 +72,39 @@ export function termsOf(args) {
  */
 export function checkJob(args, base = null) {
   const assumed = [];
-  const situation = base
-    ? JSON.parse(JSON.stringify(base.situation))
-    : { permit: "study", year: 2027, usedDays: 0, daysOff: [], log: {}, lectures: [] };
+  const own = base?.situation || { permit: "study", year: 2027, usedDays: 0, daysOff: [], log: {}, lectures: [], university: null };
+  const situation = { ...switchYear(own, args.year || own.year) };
   if (!base) {
     if (!args.permit) {
       assumed.push("a student permit under § 16b");
+    }
+    if (!args.year) {
+      assumed.push(`the year ${situation.year}`);
     }
     if (args.usedDays === undefined) {
       assumed.push("no days used yet this year");
     }
   }
-  Object.assign(situation, args.permit && { permit: args.permit }, args.year && { year: args.year }, args.usedDays !== undefined && { usedDays: args.usedDays });
-  if (args.university) {
-    situation.lectures = lecturesOf(args.university);
-  } else if (!base && situation.year === 2027) {
-    situation.lectures = lecturesOf("frankfurt");
-    assumed.push("the 2027 lecture dates of Goethe University Frankfurt");
+  Object.assign(situation, args.permit && { permit: args.permit }, args.usedDays !== undefined && { usedDays: args.usedDays });
+  const university = args.university || (base ? null : "frankfurt");
+  if (university) {
+    Object.assign(situation, { university, lectures: lecturesOf(university, situation.year) });
   }
-  const { job, guesses } = draftJob(termsOf(args), situation.year, "This job");
-  const result = assess(situation, [...(base ? base.jobs : []), job]);
+  if (!base && !args.university) {
+    assumed.push(`the ${situation.year} lecture dates of Goethe University Frankfurt`);
+  }
+  const jobs = base ? base.jobs : [];
+  const { job, guesses } = draftJob(termsOf(args), situation.year, "This job", jobs);
+  const result = assess(situation, [...jobs, job]);
   if (!result.ok) {
     return result;
   }
   const { weeks, ...rest } = result;
   return {
     ...rest,
+    year: situation.year,
     assumed: [...assumed, ...guesses],
-    otherJobsIncluded: base ? base.jobs.length : 0,
+    otherJobsIncluded: jobs.length,
     note: DISCLAIMER,
   };
 }

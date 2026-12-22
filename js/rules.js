@@ -20,7 +20,7 @@ export const RULES = {
   },
   day_count: {
     title: "Counting by day",
-    plain: "A day with up to 4 hours of work costs half a day. A longer day costs a full day.",
+    plain: "For part-time jobs (Teilzeitbeschäftigungen), a day with up to 4 hours of work costs half a day. A longer day costs a full day.",
     quote: "Die Beschäftigungen können für jeden Tag, an dem die Arbeitszeit bis zu vier Stunden beträgt, als halber Arbeitstag, ansonsten als voller Arbeitstag auf das Arbeitstagekonto angerechnet werden",
     source: "§ 16b (3) sentence 3 no. 1 AufenthG",
     kind: "statute",
@@ -28,11 +28,19 @@ export const RULES = {
   },
   week_count: {
     title: "Counting by week",
-    plain: "Instead, a whole calendar week can cost a flat 2.5 days: in lecture time if you work up to 20 hours that week, and outside lecture time however much you work.",
+    plain: "Instead, a whole calendar week of a part-time job can cost a flat 2.5 days: in lecture time if you work up to 20 hours that week, and outside lecture time however much you work.",
     quote: "die Beschäftigungen können je Kalenderwoche a) während der Vorlesungszeit, wenn sie bis zu 20 Stunden je Kalenderwoche ausgeübt werden, und b) außerhalb der Vorlesungszeit unabhängig von der Verteilung der Arbeitszeit als zweieinhalb Arbeitstage auf das Arbeitstagekonto angerechnet werden.",
     source: "§ 16b (3) sentence 3 no. 2 AufenthG",
     kind: "statute",
     url: `${LAW}/aufenthg_2004/__16b.html`,
+  },
+  break_hours: {
+    title: "No hour limit in the semester break",
+    plain: "The law speaks of part-time jobs. The ministry tells the offices that a week in the semester break may cost 2.5 days whatever the hours, so also at full time.",
+    quote: "In der vorlesungsfreien Zeit besteht folglich für die Erwerbstätigkeit des Ausländers keine zeitliche Begrenzung.",
+    source: "Interior ministry guidance, no. 16b.3.3.2",
+    kind: "guidance",
+    url: GUIDANCE,
   },
   cheaper: {
     title: "The cheaper count wins, week by week",
@@ -84,7 +92,7 @@ export const RULES = {
   },
   voluntary_internship: {
     title: "Voluntary internships are normal jobs, and offices differ",
-    plain: "A voluntary internship is treated as employment, so its days count. Leipzig also says it can need approval and asks students to contact their immigration office first.",
+    plain: "A voluntary internship is treated as employment, so its days count here. Leipzig says it can need approval and asks students to contact their immigration office first. The same sheet counts no days for an extra internship in your subject that your university recommends.",
     quote: "Sonstige empfohlene oder freiwillige Beschäftigungen, die als Praktikum bezeichnet werden, stellen eine zustimmungspflichtige Beschäftigung dar. Bitte sprechen Sie in diesem Fall bei der für Sie zuständigen Ausländerbehörde vor.",
     source: "City of Leipzig, information sheet, May 2024",
     kind: "authority",
@@ -154,6 +162,14 @@ export const RULES = {
     kind: "authority",
     url: "https://www.deutsche-rentenversicherung.de/DRV/DE/Rente/Azubis-Studierende-und-Berufseinsteiger/Studierende",
   },
+  insurance_internship: {
+    title: "Mandatory internships and insurance",
+    plain: "An internship during your studies that your study rules require is free of social insurance, whatever the hours and the pay.",
+    quote: "sind Sie versicherungsfrei in allen Zweigen der Sozialversicherung",
+    source: "German Pension Insurance, page for students",
+    kind: "authority",
+    url: "https://www.deutsche-rentenversicherung.de/DRV/DE/Rente/Azubis-Studierende-und-Berufseinsteiger/Studierende",
+  },
   minimum_wage: {
     title: "Minimum wage",
     plain: "€13.90 an hour before tax in 2026, €14.60 from 1 January 2027.",
@@ -180,7 +196,7 @@ export const RULES = {
   },
   daily_hours: {
     title: "Eight hours a day, ten at most",
-    plain: "A working day may have 8 hours. Up to 10 is allowed only if it averages out to 8 within six months.",
+    plain: "A working day may have 8 hours. Up to 10 is allowed only if it averages out to 8 within six months. With six working days, that makes 60 hours the most for one week.",
     quote: "Die werktägliche Arbeitszeit der Arbeitnehmer darf acht Stunden nicht überschreiten. Sie kann auf bis zu zehn Stunden nur verlängert werden, wenn innerhalb von sechs Kalendermonaten oder innerhalb von 24 Wochen im Durchschnitt acht Stunden werktäglich nicht überschritten werden.",
     source: "§ 3 ArbZG",
     kind: "statute",

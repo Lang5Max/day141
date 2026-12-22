@@ -52,7 +52,7 @@ function around(text, start, end, reach = 60) {
 /** True for "kein Gewerbeschein nötig" or "Pflichtpraktikum nicht erforderlich". */
 function negated(text, match) {
   const { before, after } = around(text, match.index, match.index + match[0].length, 35);
-  return /\b(?:kein\w*|ohne|nicht|no|not|never|without|statt|instead of)\b[^,]*$/i.test(before)
+  return /\b(?:kein\w*|ohne|nicht|no|not|never|without|statt|instead of)\b(?:(?! - )[^,–—])*$/i.test(before)
     || /^\s*(?:\w+\s+){0,2}(?:nicht|not|un)\s?(?:\w+\s+)?(?:erforderlich|nötig|notwendig|möglich|benötigt|needed|required|necessary|possible)/i.test(after);
 }
 
@@ -90,13 +90,13 @@ const lastOfMonth = (year, month) => new Date(Date.UTC(Number(year), month, 0)).
  * Works in half hours, so 20 hours on 3 days are 7, 7 and 6 and still add up to 20.
  * `busy` holds the hours other jobs take on each weekday: free days are filled first.
  */
-export function spread(hours, dayCount, busy = Array(7).fill(0)) {
-  const count = Math.min(7, Math.max(1, dayCount || Math.ceil(hours / 8)));
+export function spread(hours, dayCount, busy = Array(7).fill(0), weekdays = null) {
+  const count = weekdays?.length || Math.min(7, Math.max(1, dayCount || Math.ceil(hours / 8)));
   const halves = Math.floor(hours * 2);
   const base = Math.floor(halves / count);
   const extra = halves - base * count;
   // Free days Monday to Saturday, then the least busy ones, and Sunday last.
-  const order = [0, 1, 2, 3, 4, 5, 6].sort((a, b) => (a === 6) - (b === 6) || busy[a] - busy[b] || a - b);
+  const order = weekdays?.length ? [...weekdays].sort() : [0, 1, 2, 3, 4, 5, 6].sort((a, b) => (a === 6) - (b === 6) || busy[a] - busy[b] || a - b);
   const list = Array(7).fill(0);
   order.slice(0, count).forEach((day, i) => {
     list[day] = (base + (i < extra ? 1 : 0)) / 2;
@@ -450,8 +450,9 @@ export function draftJob(terms, year, name, others = []) {
     guesses.push("20 hours a week");
     open.push("hours");
   }
-  const count = Math.max(1, Math.ceil(hours / 8));
-  if (!terms.daysPerWeek) {
+  const count = Math.min(7, Math.max(1, Math.ceil(hours / 8)));
+  const weekdays = terms.weekdays?.length ? terms.weekdays : null;
+  if (!terms.daysPerWeek && !weekdays) {
     guesses.push(`${count} working ${count === 1 ? "day" : "days"} a week`);
     // At 20 hours or less a week can always cost the flat 2.5 days at most.
     if (hours > 20) {
@@ -468,8 +469,8 @@ export function draftJob(terms, year, name, others = []) {
     open.push("kind");
   }
   const breakHours = terms.breakHoursPerWeek ?? hours;
-  const place = (key, amountOfHours, days) => spread(amountOfHours, days, busyDays(others, key, from, to));
-  if (busyDays(others, "lectureHours", from, to).some((value) => value > 0)) {
+  const place = (key, amountOfHours, days) => spread(amountOfHours, days, busyDays(others, key, from, to), amountOfHours <= 10 * (weekdays?.length || 0) ? weekdays : null);
+  if (!weekdays && busyDays(others, "lectureHours", from, to).some((value) => value > 0)) {
     guesses.push("its days are the weekdays your other jobs leave free, as far as there are any");
   }
   return {
