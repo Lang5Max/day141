@@ -292,6 +292,9 @@ function adField([key, label], job) {
     if (key === "kind") {
       terms.kindUnclear = false;
     }
+    if (key === "hoursPerWeek") {
+      delete terms.hoursLeast;
+    }
     if (value === "") {
       delete terms[key];
     } else {

@@ -161,6 +161,54 @@ const REAL = [
   ["Praktikum ab Februar/März 2027 für mindestens 3 Monate", { from: "2027-02-01", to: null }],
 ];
 
+// Found by the second review: each of these once led to a wrong "Fits".
+const WRONG_YES = [
+  ["Bar staff, part-time. You work Friday, Saturday and Sunday, 8 hours each day. €15 per hour.", { hoursPerWeek: 24, daysPerWeek: 3 }],
+  ["Produktionshelfer in Vollzeit, 8 Stunden täglich, Montag bis Freitag. 16 € pro Stunde.", { hoursPerWeek: 40, daysPerWeek: 5 }],
+  ["Aushilfe Verkauf, 6 Stunden täglich, 5-Tage-Woche. 15 €/Std.", { hoursPerWeek: 30, daysPerWeek: 5 }],
+  ["Aushilfe Gastro, 3 Schichten pro Woche, Schichtdauer 8-10 Stunden.", { hoursPerWeek: 30, daysPerWeek: 3 }],
+  ["Aushilfe Gastro: 10-Stunden-Schichten, 3 pro Woche. 15 € pro Stunde.", { hoursPerWeek: null }],
+  ["Aushilfe im Lager, 8 Stunden täglich, 15 € pro Stunde", { hoursPerWeek: null }],
+  ["Lagerhelfer in Teilzeit, Montag, Mittwoch und Freitag von 16:00 bis 22:00 Uhr.", { hoursPerWeek: 18, daysPerWeek: 3 }],
+  ["Studentin gesucht, dienstags und donnerstags von 15 bis 18 Uhr", { hoursPerWeek: 6, daysPerWeek: 2 }],
+  ["Werkstudent: erst 15 Stunden pro Woche, danach 30 Stunden pro Woche", { hoursPerWeek: 30 }],
+  ["Kurierfahrer in Teilzeit, 20 Std./Woche. Du brauchst nur ein Kleingewerbe.", { kind: "freelance" }],
+  ["Teilzeit Fahrer mit eigenem Gewerbe, du stellst uns monatlich eine Rechnung", { kind: "freelance" }],
+  ["Part-time rider. You work not as an employee but as a freelancer.", { kind: "freelance" }],
+  ["Working student / freelancer (m/f/d)\nWe work on a freelance basis.", { kind: "freelance" }],
+  ["Fahrradkurier, fest angestellt, kein Gewerbe nötig!", { kind: "regular" }],
+  ["Studentische Hilfskraft für unser Hotel direkt neben der Universität", { kind: "regular" }],
+  ["Student assistant at Siemens AG, we cooperate with many universities", { kind: "regular" }],
+  ["Studentische Hilfskraft in der AG Müller am Institut für Biologie", { kind: "campus" }],
+  ["Praktikum im Marketing, gerne als Pflichtpraktikum, 40 Std./Woche", { kind: "voluntary_internship", kindUnclear: true }],
+  ["Pflichtpraktikum im HR. Freiwillige Praktika können wir leider nicht anbieten.", { kind: "mandatory_internship", kindUnclear: null }],
+  ["Aushilfe im Lager. Bewirb dich bis zum 28.02.2027!", { from: null, to: null }],
+  ["Working student. Send us your CV until 31 January 2027.", { to: null }],
+  ["Aushilfe. Die Probezeit geht bis 31.03.2027.", { to: null }],
+  ["Aushilfe im Weihnachtsgeschäft, 15.11.2027 - 24.12.2027, 5-Tage-Woche", { from: "2027-11-15", to: "2027-12-24", daysPerWeek: 5 }],
+  ["Kitchen assistant. Start: May 3, 2027.", { from: "2027-05-03" }],
+  ["Aushilfe, 15 € pro Stunde. In der Einarbeitung 12,50 € pro Stunde.", { rate: 12.5 }],
+  ["Aushilfe, 15 € pro Stunde ab dem zweiten Monat, vorher 13 €.", { rate: 13 }],
+  ["Aushilfe, 15 € pro Stunde. 9 € Zuschlag pro Stunde an Feiertagen.", { rate: 15 }],
+  ["Office assistant, 24 hours per week, 3 days a week", { daysPerWeek: 3 }],
+  ["Werkstudent, 30 Tage Urlaub (bei einer 5-Tage-Woche), 20 Std./Woche", { daysPerWeek: null }],
+];
+
+for (const [text, expected] of WRONG_YES) {
+  test(`no wrong yes: ${text.replace(/\n/g, " ").slice(0, 60)}`, () => {
+    const found = terms(text);
+    for (const [key, value] of Object.entries(expected)) {
+      assert.equal(found[key] ?? null, value, `${key} in ${JSON.stringify(found)}`);
+    }
+  });
+}
+
+test("the least number of hours is not taken as the usual week", () => {
+  for (const text of ["Werkstudent Lager, mindestens 20 Stunden pro Woche", "Werkstudent Lager, ab 20 Stunden pro Woche", "Aushilfe Lager, 20+ Stunden pro Woche", "Verkäufer Teilzeit, 2 Nachmittage pro Woche (je 4 Std.) und 2 Samstage im Monat"]) {
+    assert.ok(draftJob(terms(text), 2027).job.open.includes("hours"), text);
+  }
+});
+
 for (const [text, expected] of REAL) {
   test(`real ads: ${text.replace(/\n/g, " ").slice(0, 60)}`, () => {
     const found = terms(text);
