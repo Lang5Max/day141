@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>Schwarzes Brett: a demo job board that asks Day 141</title>
+  <link rel="stylesheet" href="job-board.css">
+  <!-- These two lines are all a board needs: the script here, and one <day-141> per job.
+       Another site writes the full address: https://lang5max.github.io/day141/embed.js -->
+  <script type="module" src="../embed.js"></script>
+  <script type="module" src="job-board.js"></script>
+</head>
+<body>
+  <p class="notice"><b>Demo.</b> Every employer and job here is made up. The badges are real answers from <a href="../">Day 141</a>, computed while you look.</p>
+  <header>
+    <h1>Schwarzes Brett</h1>
+    <p>Student jobs, pinned up.</p>
+  </header>
+  <main>
+    <form id="student">
+      <label>Your university
+        <select name="university">
+          <option value="frankfurt">Goethe University Frankfurt</option>
+          <option value="aachen">RWTH Aachen</option>
+          <option value="berlin_tu">TU Berlin</option>
+          <option value="dresden">TU Dresden</option>
+          <option value="hamburg">University of Hamburg</option>
+          <option value="freiburg">University of Freiburg</option>
+        </select>
+      </label>
+      <label>Working days you have used in 2027
+        <input name="used" type="number" min="0" max="366" step="0.5" value="0">
+      </label>
+      <label class="check"><input name="fits" type="checkbox"> Hide jobs that do not fit</label>
+    </form>
+    <p id="count" role="status"></p>
+    <div id="jobs"></div>
+  </main>
+  <footer>
+    <h2>How this works</h2>
+    <p>This board knows nothing about immigration law. It loads one script and writes one tag per job. Day 141 answers from its own code in a hidden frame on its own address. Nothing you pick here goes to a server.</p>
+    <pre><code>&lt;script type="module" src="https://lang5max.github.io/day141/embed.js"&gt;&lt;/script&gt;
+&lt;day-141 kind="regular" hours="24" days="3" pay="15.20"
+         from="2027-04-01" to="2027-09-30"&gt;&lt;/day-141&gt;</code></pre>
+  </footer>
+</body>
+</html>

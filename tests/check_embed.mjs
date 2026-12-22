@@ -1,0 +1,84 @@
+// Puts the badge on a page of another origin and checks what a reader sees there.
+// Starts two servers: this site on one port, the demo job board alone on another.
+// Run: node tests/check_embed.mjs [screenshot folder]
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import { createServer } from "node:http";
+import path from "node:path";
+import { startBrowser } from "./browser.mjs";
+
+const ROOT = path.join(import.meta.dirname, "..");
+const TYPES = { ".js": "text/javascript", ".json": "application/json", ".css": "text/css", ".html": "text/html", ".svg": "image/svg+xml", ".woff2": "font/woff2" };
+
+/** Serve a folder. `edit` changes a file's text on the way. GitHub Pages sends the same CORS header. */
+async function serve(folder, edit) {
+  const server = createServer(async (request, response) => {
+    const file = path.join(folder, path.normalize(decodeURIComponent(new URL(request.url, "http://x").pathname)));
+    try {
+      const body = await readFile(file.endsWith(path.sep) ? `${file}index.html` : file);
+      response.writeHead(200, { "content-type": TYPES[path.extname(file)] || "text/html", "access-control-allow-origin": "*" });
+      response.end(edit ? edit(body.toString()) : body);
+    } catch {
+      response.writeHead(404);
+      response.end();
+    }
+  });
+  await new Promise((resolve) => { server.listen(0, "127.0.0.1", resolve); });
+  return { origin: `http://127.0.0.1:${server.address().port}`, close: () => server.close() };
+}
+
+const site = await serve(ROOT);
+const board = await serve(path.join(ROOT, "demo"), (body) => body.replace('src="../embed.js"', `src="${site.origin}/embed.js"`));
+const { send, run, pause, text, change, shot, problems, stop } = await startBrowser(process.argv[2]);
+const badge = (index) => run(`document.querySelectorAll("day-141")[${index}].shadowRoot.querySelector(".badge").innerText`);
+const settled = async () => {
+  for (let i = 0; i < 50; i += 1) {
+    await pause(200);
+    if (await run(`[...document.querySelectorAll("day-141")].length > 0 && [...document.querySelectorAll("day-141")].every((node) => node.result)`)) {
+      await pause(300);
+      return;
+    }
+  }
+  throw new Error("The badges did not answer.");
+};
+
+try {
+  await send("Emulation.setDeviceMetricsOverride", { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false });
+  await send("Page.navigate", { url: `${board.origin}/job-board.html` });
+  await settled();
+  assert.notEqual(site.origin, board.origin);
+  assert.equal(await run(`document.querySelector("iframe").src`), `${site.origin}/bridge/action-bridge.html`);
+  assert.match(await badge(0), /Not like this[\s\S]*146 of 140/);
+  assert.match(await badge(1), /Fits[\s\S]*130 of 140/);
+  assert.match(await badge(2), /Not like this[\s\S]*Freelance work needs permission/);
+  assert.match(await badge(3), /Fits, but read this[\s\S]*0 of 140/);
+  assert.match(await badge(4), /Not like this[\s\S]*minimum wage/);
+  assert.match(await badge(6), /Maybe[\s\S]*pay is missing/);
+  assert.equal(await run(`document.querySelectorAll("day-141")[0].shadowRoot.querySelector("a").href`), `${site.origin}/#job?kind=regular&hours=24&days=3&pay=15.2&from=2027-01-01&to=2027-12-31`);
+  await shot("board", 1280, 1500);
+
+  await run(`{const n=document.querySelector("[name=fits]");n.checked=true;n.dispatchEvent(new Event("change",{bubbles:true}));}`);
+  assert.equal(await text("#count"), "4 of 7 jobs");
+  await change("[name=used]", "100");
+  await pause(700);
+  assert.match(await badge(5), /Not like this|Fits/);
+  assert.equal(await text("#count"), "2 of 7 jobs", "used days change which jobs fit");
+  await change("[name=used]", "-5");
+  await pause(700);
+  assert.match(await badge(1), /could not check this job/);
+  await change("[name=used]", "0");
+  await pause(700);
+
+  for (const width of [320, 390]) {
+    await send("Emulation.setDeviceMetricsOverride", { width, height: 844, deviceScaleFactor: 1, mobile: true });
+    await pause(300);
+    assert.ok(await run("document.documentElement.scrollWidth <= window.innerWidth"), `sideways scrolling at ${width}px`);
+  }
+  await shot("board-phone", 390, 1600);
+  assert.deepEqual(problems.filter((problem) => !problem.includes("favicon")), [], "errors in the console");
+  console.log(`OK: the badge answers on ${board.origin} from ${site.origin}.`);
+} finally {
+  await stop();
+  site.close();
+  board.close();
+}

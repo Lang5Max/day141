@@ -317,3 +317,15 @@ body > dialog button { margin-right: 8px; }
   /* The result sits far below the fields, so a refusal shows at the bottom of the screen. */
   #form-error:not([hidden]) { position: fixed; z-index: 5; left: 12px; right: 12px; bottom: 12px; margin: 0; padding: 12px 16px; border-radius: 6px; background: var(--stop); color: #fff; }
 }
+
+/* Example conversation and the badge snippet */
+.examples { margin: 14px 0; }
+.examples summary { font-weight: 600; cursor: pointer; }
+#examples { display: grid; gap: 8px; margin: 10px 0 14px; justify-items: start; }
+#examples button { text-align: left; }
+#example-chat { display: grid; gap: 8px; max-width: 46em; }
+.said { background: #eef3ee; border-radius: 8px; padding: 10px 14px; }
+.said.visitor { background: #e3ebf6; margin-left: clamp(0px, 8%, 60px); }
+.said > b { display: block; font-size: .85rem; color: var(--muted); }
+.call pre, .agents pre { background: #f3f6f3; border-radius: 6px; padding: 12px; overflow: auto; max-height: 320px; font-size: .85rem; }
+.agents h3 { margin: 18px 0 6px; }

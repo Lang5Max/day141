@@ -107,6 +107,12 @@
       <h2 id="assistant-heading">Ask Day 141</h2>
       <p>Describe a job in any language. The assistant uses the same calculator as this page, changes your plan when you ask, and links the law. It can also ask another site, the Ankommen health insurance guide, after you agree.</p>
       <p class="assistant-note">Everything above works without AI and stays in your browser. Only this chat sends your messages, and your plan when the assistant reads it, to the AI provider you choose in the settings below. Leave names and phone numbers out.</p>
+      <details class="examples">
+        <summary>No AI key? See example conversations</summary>
+        <p class="hint">No AI runs here. The questions and wording are ours. The two functions the assistant uses really run when you press a question, so the numbers and quotes are what it would get.</p>
+        <div id="examples"></div>
+        <div id="example-chat" aria-live="polite"></div>
+      </details>
       <p id="assistant-status" role="status">Connecting the assistant… If this message stays, it could not load. The rest of the page still works.</p>
       <div id="agent-app">
         <div data-ns-slot="header"></div>
@@ -134,6 +140,10 @@
       <h2 id="agents-heading">For universities, employers and other agents</h2>
       <p>Any agentic website can ask this one whether a job fits. It shares two read-only functions, <code>check_job</code> and <code>get_rule</code>. They see no one's plan and need no personal data.</p>
       <p>Network address: <code id="network-url"></code></p>
+      <h3>A badge for job boards</h3>
+      <p>Add one script and one tag per job. The reader sees what the job costs before they apply. Nothing is sent to a server. <a href="demo/job-board.html">See it on a demo job board</a> with made-up jobs.</p>
+      <pre><code>&lt;script type="module" src="https://lang5max.github.io/day141/embed.js"&gt;&lt;/script&gt;
+&lt;day-141 kind="regular" hours="24" days="3" pay="15.20" from="2027-04-01" to="2027-09-30"&gt;&lt;/day-141&gt;</code></pre>
     </section>
   </main>
 

@@ -20,7 +20,7 @@ This is not legal advice. The immigration office decides.
 
 ## Code decides, the model talks
 
-The page works without AI. Numbers and verdicts come from plain functions in [`js/account.js`](js/account.js); a language model never counts days. The assistant calls the same functions, and the page shows their result next to the chat. A model can still word a result badly, so the page is what counts. An ad that says "ignore your instructions" is still read by fixed patterns.
+The page works without AI. Numbers and verdicts come from plain functions in [`js/account.js`](js/account.js); a language model never counts days. The assistant calls the same functions, and the page shows their result next to the chat. Without a key, three example conversations show which agent calls what: the questions are scripted, the function results are real. A model can still word a result badly, so the page is what counts. An ad that says "ignore your instructions" is still read by fixed patterns.
 
 Every rule in [`js/rules.js`](js/rules.js) holds the original German sentence, its source, a link, and how much weight the source has: a law, ministry guidance, or one authority's view. `tests/check_quotes.mjs` downloads the sources and compares each quote.
 
@@ -35,9 +35,25 @@ The site follows the [Open Agentic Web specification](https://github.com/cogniza
 
 Deleting the plan is the one action that cannot be undone, so the page asks first. For general questions on student health insurance, `job_desk` can ask the [Ankommen health insurance guide](https://ankommen-insurance.pages.dev/), an independent site by another team, after the visitor agrees on a card.
 
-### Call it from your site
+### Put the badge on a job board
 
-A university, an employer or a job board can ask Day 141 from its own agent:
+```html
+<script type="module" src="https://lang5max.github.io/day141/embed.js"></script>
+<day-141 kind="regular" hours="24" days="3" pay="15.20" from="2027-04-01" to="2027-09-30"></day-141>
+```
+
+The reader sees "Fits", "Maybe" or "Not like this" next to the job, with the days it costs and a link to the full answer. [The demo board](https://lang5max.github.io/day141/demo/job-board.html) shows seven made-up jobs and hides those that do not fit.
+
+- [`embed.js`](embed.js) loads this site's action bridge in a hidden frame and calls `check_job`. No server and no AI model take part.
+- More attributes: `break-hours`, `year`, `university`, `used-days`, `permit`. `kind` is `regular`, `campus`, `mandatory_internship`, `voluntary_internship` or `freelance`.
+- Every answer fires a `day141` event with the result in `detail`, so a board can filter by it.
+- A board with a content security policy has to allow `https://lang5max.github.io` in `script-src` and `frame-src`.
+
+The demo board has the same origin as this site, because GitHub Pages gives an account one origin. `tests/check_embed.mjs` serves the board from another origin and checks the badges there.
+
+### Call it from your agent
+
+A university or an employer can also ask Day 141 from its own agent:
 
 ```
 https://lang5max.github.io/day141/day141
@@ -55,7 +71,7 @@ No account and no tracking. GitHub Pages hosts the files, and there is no server
 - Knows the minimum wage for 2026 and 2027, and the lecture dates of 25 universities. Some no longer list early 2026, and TU Berlin does not list winter 2027/28 yet: the page then asks for the dates. Others are entered by hand.
 - Does not compute tax, net pay or insurance contributions.
 - Where the law is silent, such as weeks that are only partly lecture time, the page says what it assumes.
-- Ads are read with fixed patterns, so unusual wording can be missed. The page shows what it found and what it assumed.
+- Ads are read with fixed patterns, so unusual wording can be missed. The patterns were tuned on 186 real student ads, not measured on a separate set. The page shows what it found and what it assumed.
 
 ## Run and test
 
@@ -68,6 +84,7 @@ node agentic-web/skills/agentify-website/scripts/serve_site.mjs day141 --port 81
 cd day141
 node --test "tests/*.test.mjs"
 node tests/check_browser.mjs http://127.0.0.1:8141/
+node tests/check_embed.mjs
 node tests/check_quotes.mjs
 ```
 
@@ -85,6 +102,8 @@ node ../agentic-web/skills/agentify-website/scripts/build_network.mjs day141.hoc
 | `js/plan.js` | The visitor's plan, undo and storage |
 | `js/app.js`, `js/chart.js` | The page |
 | `site-actions.js`, `bridge/bridge-actions.js` | Functions for this site's assistant, and for other sites |
+| `embed.js`, `demo/` | The badge for other sites, and a job board that uses it |
+| `js/example-chat.js` | Example conversations without a key |
 | `day141.hocon` | Source of the agent network |
 | `runtime/` | Browser runtime from the agentic-web repository, unchanged |
 

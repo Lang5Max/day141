@@ -2,6 +2,7 @@
 import { assess } from "./account.js";
 import { draftJob } from "./ad-reader.js";
 import { switchYear } from "./plan.js";
+import { isDate } from "./dates.js";
 import { CHECKED, KINDS, PERMITS, RULES, YEARS } from "./rules.js";
 import { UNIVERSITIES, lecturesOf } from "./universities.js";
 
@@ -64,6 +65,34 @@ export function argsOf(terms) {
     from: terms.from,
     to: terms.to,
   };
+}
+
+/**
+ * Read the job terms from a link such as #job?kind=regular&hours=24&days=3, or null.
+ * The names are the attributes of the <day-141> badge. Anything unusable is left out.
+ */
+export function termsFromLink(hash) {
+  if (!hash.startsWith("#job?")) {
+    return null;
+  }
+  const query = new URLSearchParams(hash.slice(5));
+  const number = (name, least, most) => {
+    const value = Number(query.get(name) || NaN);
+    return value >= least && value <= most ? value : undefined;
+  };
+  const date = (name) => (isDate(query.get(name) || "") ? query.get(name) : undefined);
+  const days = number("days", 1, 7);
+  const terms = {
+    kind: Object.hasOwn(KINDS, query.get("kind") || "") ? query.get("kind") : undefined,
+    hoursPerWeek: number("hours", 0.5, 80),
+    daysPerWeek: Number.isInteger(days) ? days : undefined,
+    breakHoursPerWeek: number("break-hours", 0, 80),
+    rate: number("pay", 0, 1000),
+    from: date("from"),
+    to: date("to"),
+  };
+  const known = Object.entries(terms).filter(([, value]) => value !== undefined);
+  return known.length ? Object.fromEntries(known) : null;
 }
 
 /**

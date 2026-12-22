@@ -3,6 +3,8 @@ import { assess, days } from "./account.js";
 import { draftJob, questions, readAd } from "./ad-reader.js";
 import { drawYear, weekNote } from "./chart.js";
 import { addDays, readable, weekdayName } from "./dates.js";
+import { EXAMPLES, runExample } from "./example-chat.js";
+import { termsFromLink } from "./job-check.js";
 import { plan } from "./plan.js";
 import { ACCOUNT_DAYS, CHECKED, KINDS, PERMITS, RULES, YEARS } from "./rules.js";
 import { UNIVERSITIES } from "./universities.js";
@@ -134,7 +136,6 @@ function renderInputs() {
     $("#jobs").append(make("p", { class: "hint" }, "No job yet. Read an ad above or add one by hand."));
   }
   $("#example-note").hidden = !example;
-  $("#example-tag").hidden = !example;
 }
 
 // ---- Result ----
@@ -143,11 +144,22 @@ function ruleLinks(ids) {
   return make("span", { class: "cites" }, ...ids.map((id) => make("a", { href: `#rule-${id}`, onclick: () => { $(`#rule-${id}`).open = true; } }, RULES[id].source)));
 }
 
+/** With no job of their own yet, visitors see the job from the ad or link in full. */
+function renderOutcome() {
+  const { situation, jobs, example } = plan.data;
+  const trial = ad && (example || !jobs.length) ? assess(situation, [draftJob(ad.terms, situation.year).job]) : null;
+  current = trial?.ok ? trial : plan.assess();
+  $("#example-tag").hidden = !trial?.ok && !example;
+  $("#example-tag").textContent = trial?.ok ? `${ad.linked ? "The job you came from" : "The job in this ad"}, not in your plan yet` : "Example, not your plan";
+  $("#result").dataset.verdict = trial?.ok || jobs.length ? current.verdict : "ok";
+  renderResult();
+  renderYear();
+}
+
 function renderResult() {
   const result = current;
   const study = plan.data.situation.permit === "study";
   $("#headline").textContent = result.headline;
-  $("#result").dataset.verdict = plan.data.jobs.length ? result.verdict : "ok";
   const balance = $("#balance");
   balance.replaceChildren();
   if (study) {
@@ -249,10 +261,22 @@ function readTheAd() {
   if (!reading.ok) {
     ad = null;
     $("#ad-result").replaceChildren(make("p", { class: "error" }, reading.reason));
+    renderOutcome();
     return;
   }
   ad = { ...reading, terms: { ...reading.terms }, edited: new Set() };
   renderAd();
+}
+
+/** Open a job another site linked to. Nothing is added to the plan until the visitor says so. */
+function readTheLink() {
+  const terms = termsFromLink(location.hash);
+  if (!terms) {
+    return;
+  }
+  ad = { facts: [], warnings: [], terms, edited: new Set(), linked: true };
+  renderAd();
+  $("#check").scrollIntoView({ block: "start" });
 }
 
 /** One field of the reading, with the words it was read from or the guess in its place. */
@@ -284,9 +308,11 @@ function adField([key, label], job) {
     const date = key === "from" || key === "to";
     input = make("input", { id: `ad-${key}`, type: date ? "date" : "text", inputmode: date ? null : "decimal", value: known ? terms[key] : "", onchange: change });
   }
+  const missing = ad.linked ? "Not in the link." : "Not in the ad.";
   const source = edited.has(key) ? "Set by you"
+    : known && ad.linked ? "From the link"
     : known && quote ? make("q", {}, quote.quote)
-      : guess ? `Not in the ad. Counted as ${guess}.` : "Not in the ad.";
+      : guess ? `${missing} Counted as ${guess}.` : missing;
   return make("label", { class: known ? "" : "open" }, `${label} `, input, make("small", {}, source));
 }
 
@@ -309,8 +335,8 @@ function renderAd() {
   const reasons = preview.ok ? preview.checks.filter((check) => check.level === preview.verdict).map((check) => check.title) : [];
   const spreadNote = guesses.find((guess) => guess.startsWith("its days"));
   box.replaceChildren(...[
-    make("h3", {}, "What the ad says"),
-    make("p", { class: "hint" }, "Correct anything that is wrong. The answer follows."),
+    make("h3", {}, ad.linked ? "The job you came from" : "What the ad says"),
+    make("p", { class: "hint" }, ad.linked ? "Another site sent these terms. They are counted with your own university and days, so set those too." : "Correct anything that is wrong. The answer follows."),
     make("div", { class: "grid2 ad-fields" }, ...AD_FIELDS.map((field) => adField(field, job))),
     ...ad.warnings.map((warning) => make("p", { class: "warning" }, warning.text)),
     preview.ok
@@ -320,6 +346,7 @@ function renderAd() {
     add,
   ].filter(Boolean));
   askEmployer(ad.terms);
+  renderOutcome();
 }
 
 /** Questions on what the ad leaves open, ready to send. */
@@ -354,13 +381,24 @@ function renderRules() {
     make("p", {}, make("a", { href: rule.url, rel: "noopener" }, rule.source)))));
 }
 
+// ---- Example conversation ----
+
+function showExample(example) {
+  const { ask, lang, calls, answer, rule } = runExample(example);
+  $("#example-chat").replaceChildren(
+    make("p", { class: "said visitor", lang }, make("b", {}, "Visitor"), ask),
+    ...calls.map(({ agent, name, args, result }) => make("details", { class: "call" },
+      make("summary", {}, make("b", {}, agent), " calls ", make("code", {}, name)),
+      make("pre", {}, `${name}(${JSON.stringify(args, null, 2)})\n\n${JSON.stringify(result, null, 2)}`))),
+    make("p", { class: "said", lang }, make("b", {}, "Day 141"), answer, " ",
+      make("q", { lang: "de" }, rule.quote), " ", make("a", { href: rule.url, rel: "noopener" }, rule.source)));
+}
+
 // ---- Start ----
 
 function render() {
-  current = plan.assess();
   renderInputs();
-  renderResult();
-  renderYear();
+  renderOutcome();
   $("#undo").disabled = plan.history.length === 0;
   $("#clear").disabled = Boolean(plan.data.example);
 }
@@ -424,8 +462,11 @@ $("#clear").addEventListener("click", async () => {
 });
 $("#network-url").textContent = new URL("day141", document.baseURI).href;
 plan.subscribe(refresh);
+$("#examples").append(...EXAMPLES.map((example) => make("button", { type: "button", class: "quiet small", lang: example.lang || "en", onclick: () => showExample(example) }, example.ask)));
 renderRules();
 render();
+readTheLink();
+window.addEventListener("hashchange", readTheLink);
 let width = window.innerWidth;
 window.addEventListener("resize", () => {
   if (window.innerWidth !== width) {
