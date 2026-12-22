@@ -6,7 +6,8 @@ A residence permit for studies in Germany comes with 140 working days a year. Th
 
 Day 141 does the counting. Paste a job ad in German or English and it
 
-- reads the terms and quotes the words it read them from,
+- reads the terms, quotes the words it read them from, and lets you correct each one before you trust the answer,
+- says "Maybe" and names the open question when the ad leaves out the hours or the kind of work,
 - works through every week of the year and names the day the account runs out,
 - checks pay, daily hours, Sunday work, freelance traps and the separate 20-hour rule for insurance,
 - says what would make the job fit,
@@ -19,7 +20,7 @@ This is not legal advice. The immigration office decides.
 
 ## Code decides, the model talks
 
-The page works without AI. Numbers and verdicts come from plain functions in [`js/account.js`](js/account.js); a language model never counts days. The assistant calls the same functions, so the chat and the page cannot disagree. An ad that says "ignore your instructions" is still read by fixed patterns.
+The page works without AI. Numbers and verdicts come from plain functions in [`js/account.js`](js/account.js); a language model never counts days. The assistant calls the same functions, and the page shows their result next to the chat. A model can still word a result badly, so the page is what counts. An ad that says "ignore your instructions" is still read by fixed patterns.
 
 Every rule in [`js/rules.js`](js/rules.js) holds the original German sentence, its source, a link, and how much weight the source has: a law, ministry guidance, or one authority's view. `tests/check_quotes.mjs` downloads the sources and compares each quote.
 
@@ -46,12 +47,12 @@ Add that URL to your agent's `tools` and `https://lang5max.github.io` to `allowe
 
 ## Privacy
 
-No server, no account, no tracking. The plan stays in the browser's local storage. Only the chat sends anything: the visitor's messages, and the plan when the assistant reads it, go to the AI provider the visitor chose. If they agree to ask the partner, its network gets the question.
+No account and no tracking. GitHub Pages hosts the files, and there is no server of our own. The plan stays in the browser's local storage. Only the chat sends anything: the visitor's messages, and the plan when the assistant reads it, go to the AI provider the visitor chose. If they agree to ask the partner, its network gets the question.
 
 ## Limits
 
 - Covers permits under § 16b (studies), § 16f (language course) and § 16a (vocational training), and EU citizens. Student mobility under § 16c, where the days are fewer for short stays, is not covered.
-- Knows the minimum wage for 2026 and 2027, and the 2027 lecture dates of six universities. Others are entered by hand.
+- Knows the minimum wage for 2026 and 2027, and the lecture dates of 25 universities. Some no longer list early 2026, and TU Berlin does not list winter 2027/28 yet: the page then asks for the dates. Others are entered by hand.
 - Does not compute tax, net pay or insurance contributions.
 - Where the law is silent, such as weeks that are only partly lecture time, the page says what it assumes.
 - Ads are read with fixed patterns, so unusual wording can be missed. The page shows what it found and what it assumed.

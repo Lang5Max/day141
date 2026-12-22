@@ -65,7 +65,7 @@ export function registerActions(actions) {
   });
   actions.register({
     name: "check_job",
-    description: "Compute whether a job fits, together with the visitor's own plan on this page if they have one. Changes nothing. Use it for every what-if question, also to compare hours or days. Pass only what the visitor or the ad said: \"assumed\" lists what was filled in, so tell the visitor.",
+    description: "Compute whether a job fits, together with the visitor's own plan on this page if they have one. Changes nothing. Use it for every what-if question, also to compare hours or days. Pass only what was said. Tell the visitor what \"assumed\" lists.",
     effect: "read",
     inputSchema: CHECK_SCHEMA,
     execute: (args) => checkJob(args, plan.data.example ? null : plan.data),
@@ -88,7 +88,7 @@ export function registerActions(actions) {
         permit: { type: "string", enum: Object.keys(PERMITS), description: "study = § 16b, language = § 16f course, training = § 16a, eu = EU citizen." },
         year: { type: "integer", enum: YEARS, description: "Calendar year." },
         university: { type: "string", enum: Object.keys(UNIVERSITIES), description: "Sets the lecture dates." },
-        lectures: { type: "array", maxItems: 8, description: "For a university that is not in the list: its lecture periods. Replaces all of them.", items: { type: "object", additionalProperties: false, required: ["from", "to"], properties: { from: { type: "string", format: "date" }, to: { type: "string", format: "date" } } } },
+        lectures: { type: "array", maxItems: 8, description: "For any other university: all its lecture periods.", items: { type: "object", additionalProperties: false, required: ["from", "to"], properties: { from: { type: "string", format: "date" }, to: { type: "string", format: "date" } } } },
         usedDays: { type: "number", minimum: 0, maximum: 366, description: "Days already used this year in jobs that are not in the plan." },
       },
     },

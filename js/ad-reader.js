@@ -58,8 +58,10 @@ function negated(text, match) {
 
 /** Cut the words around a match, so a quote reads like the ad. */
 function quoteAt(text, match) {
-  const start = Math.max(0, match.index - 18);
-  const end = Math.min(text.length, match.index + match[0].length + 18);
+  // Reach a little further out, but only in whole words.
+  const start = match.index - text.slice(Math.max(0, match.index - 18), match.index).replace(match.index > 18 ? /^\S*/ : "", "").length;
+  const stop = match.index + match[0].length;
+  const end = stop + text.slice(stop, stop + 18).replace(stop + 18 < text.length ? /\S*$/ : "", "").length;
   return `${start > 0 ? "…" : ""}${text.slice(start, end).replace(/\s+/g, " ").trim()}${end < text.length ? "…" : ""}`;
 }
 

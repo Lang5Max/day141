@@ -68,7 +68,7 @@ async function open() {
   await send("Page.navigate", { url });
   for (let i = 0; i < 60; i += 1) {
     await pause(200);
-    if (await run(`document.readyState==="complete" && /key|connected|could not/i.test(document.querySelector("#assistant-status")?.innerText||"")`)) {
+    if (await run(`document.readyState==="complete" && /needs your AI|connected|is ready/i.test(document.querySelector("#assistant-status")?.innerText||"")`)) {
       return;
     }
   }
@@ -86,7 +86,11 @@ try {
   await shot("1-first-view", 1280, 900);
 
   await click("#sample-ad");
-  assert.match(await text("#ad-result"), /Not like this[\s\S]*€14\.20[\s\S]*Sunday work[\s\S]*Ask the employer/);
+  assert.match(await text("#ad-result"), /What the ad says[\s\S]*14,20 €[\s\S]*Sunday work[\s\S]*Not like this[\s\S]*Ask the employer/);
+  assert.equal(await run(`document.querySelector("#ad-rate").value`), "14.2");
+  await change("#ad-rate", "15");
+  assert.doesNotMatch(await text("#ad-result .preview"), /minimum wage/, "a corrected field changes the answer");
+  await change("#ad-rate", "14.2");
   await shot("2-ad-read", 1280, 1000, "#check");
   await run(`[...document.querySelectorAll("#ad-result button")].find(b=>/Check this job|Add it/.test(b.innerText)).click()`);
   assert.match(await text("#checks"), /pays less than the minimum wage[\s\S]*134 days of 140/);

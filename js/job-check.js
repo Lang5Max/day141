@@ -14,10 +14,10 @@ const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
 /** The input fields that describe a job, shared by check_job and set_job. */
 export const JOB_FIELDS = {
-  kind: { type: "string", enum: Object.keys(KINDS), description: "regular = employment, working student or minijob; campus = student assistant at a university or research institute; freelance = own invoice, trade licence, most delivery gigs. Leave it out if nobody said, and the result asks for it." },
+  kind: { type: "string", enum: Object.keys(KINDS), description: "regular = employment, working student or minijob; campus = student assistant at a university or research institute; freelance = own invoice, trade licence, most delivery gigs. Leave it out if unknown." },
   hoursPerWeek: count(0.5, 80, "Hours a week in lecture time."),
   daysPerWeek: { type: "integer", minimum: 1, maximum: 7, description: "Working days a week. It changes the result above 20 hours." },
-  weekdays: { type: "array", minItems: 1, maxItems: 7, items: { type: "string", enum: WEEKDAYS }, description: "Only if the weekdays are fixed. Replaces daysPerWeek." },
+  weekdays: { type: "array", minItems: 1, maxItems: 7, items: { type: "string", enum: WEEKDAYS }, description: "If fixed. Replaces daysPerWeek." },
   breakHoursPerWeek: count(0, 80, "Hours a week in the semester break, if different."),
   hourlyPay: count(0, 1000, "Euros an hour before tax."),
   from: text("First day, YYYY-MM-DD.", 10),
@@ -33,7 +33,7 @@ export const CHECK_SCHEMA = {
     ...JOB_FIELDS,
     permit: { type: "string", enum: Object.keys(PERMITS), description: "study = residence permit under § 16b, the usual one for students from outside the EU." },
     year: { type: "integer", enum: YEARS, description: "Calendar year to check." },
-    usedDays: count(0, 366, "Working days already used this year, in half days."),
+    usedDays: count(0, 366, "Working days already used, in half days."),
     university: { type: "string", enum: Object.keys(UNIVERSITIES), description: "For its lecture dates." },
   },
 };

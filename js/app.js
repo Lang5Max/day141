@@ -258,7 +258,7 @@ function readTheAd() {
 /** One field of the reading, with the words it was read from or the guess in its place. */
 function adField([key, label], job) {
   const { terms, facts, edited } = ad;
-  const quote = facts.find((fact) => fact.field === key || (key === "rate" && fact.field === "monthly") || (key === "to" && fact.field === "from" && terms.to));
+  const quote = facts.find((fact) => fact.field === key) || facts.find((fact) => (key === "rate" && fact.field === "monthly") || (key === "to" && fact.field === "from" && terms.to));
   const known = terms[key] !== undefined && terms[key] !== null && !(key === "kind" && terms.kindUnclear);
   const guess = { hoursPerWeek: "20", daysPerWeek: String(job.lectureHours.filter(Boolean).length), breakHoursPerWeek: "the same", from: readable(job.from), to: readable(job.to), kind: "a normal job" }[key];
   const change = (event) => {
@@ -297,9 +297,12 @@ function renderAd() {
   const { job, guesses } = draftJob(ad.terms, year, undefined, own);
   const preview = assess(plan.data.situation, [...own, { ...job, id: "preview" }]);
   const add = make("button", { type: "button", disabled: !preview.ok, onclick: () => {
+    const { terms } = ad;
+    ad = null;
     if (report(plan.setJob(job))) {
-      add.disabled = true;
-      add.textContent = "Added below";
+      box.replaceChildren(make("p", { class: "hint", id: "ad-added" }, "Added to your jobs below. You can change it there."));
+      askEmployer(terms);
+      $("#result").focus({ preventScroll: true });
       $("#result").scrollIntoView({ block: "nearest" });
     }
   } }, own.length ? "Add it to my jobs" : "Check this job");
@@ -316,7 +319,13 @@ function renderAd() {
     spreadNote ? make("p", { class: "hint" }, `Counted together with your other jobs: ${spreadNote}.`) : null,
     add,
   ].filter(Boolean));
-  const open = questions(ad.terms);
+  askEmployer(ad.terms);
+}
+
+/** Questions on what the ad leaves open, ready to send. */
+function askEmployer(terms) {
+  const box = $("#ad-result");
+  const open = questions(terms);
   if (open.length) {
     const german = open.map((question) => question.de).join("\n");
     box.append(make("details", { class: "questions", open: true },
@@ -362,6 +371,9 @@ function refresh() {
   const label = active?.getAttribute("aria-label") || active?.closest("label")?.firstChild?.textContent;
   const area = active?.closest("#jobs, #week, #lectures, #days-off");
   render();
+  if (ad) {
+    renderAd();
+  }
   if (area && label) {
     const match = [...area.querySelectorAll("input, select, button")].find((node) => (node.getAttribute("aria-label") || node.closest("label")?.firstChild?.textContent) === label);
     match?.focus({ preventScroll: true });
