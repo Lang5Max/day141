@@ -73,7 +73,10 @@ No account and no tracking. GitHub Pages hosts the files, and there is no server
 - Knows the minimum wage for 2026 and 2027, and the lecture dates of 25 universities. Some no longer list early 2026, and TU Berlin does not list winter 2027/28 yet: the page then asks for the dates. Others are entered by hand.
 - Does not compute tax, net pay or insurance contributions.
 - Where the law is silent, such as weeks that are only partly lecture time, the page says what it assumes.
-- Ads are read with fixed patterns, so unusual wording can be missed. The patterns were tuned on 186 real student ads, not measured on a separate set. An independent reviewer then wrote 25 new ads: 12 were read fully right, and two led to a wrong "Fits". Those cases are now tests. On 15 more new ads, 4 were fully right and two again led to a wrong "Fits". Those are fixed too, and not measured again on new ads. Most other misses end in "Maybe". When an ad names two different weeks, the answer is "Maybe" unless the higher one was read. Other wording can still be misread, so the page asks you to check every field. The page shows what it found and what it assumed.
+- Ads are read with fixed patterns, so wording they do not know is missed. The page shows what it found and what it assumed, and asks you to check every field.
+  - 40 new real student ads were labelled by an independent AI agent that had not seen the code. On the 15 kept aside and scored once, 10 were read fully right and none led to a wrong "Fits". The last round of changes raised the other 25 from 15 to 22, but did not change the 15, so expect about two in three.
+  - Ads written by AI reviewers to be hard did worse: 12 of 25 and 4 of 15 fully right, with two wrong "Fits" each time. Those are fixed and are now tests.
+  - When an ad names two different weeks or only one weekday, the answer is "Maybe" unless the ad settles it.
 
 ## Run and test
 
