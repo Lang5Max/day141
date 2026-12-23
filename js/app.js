@@ -287,11 +287,8 @@ function readTheLink() {
     return;
   }
   // The board's word on the student counts only for visitors who saved nothing here.
-  const student = plan.data.example ? situationFromLink(location.hash) : {};
-  if (Object.keys(student).length) {
-    ad = null;
-    plan.setSituation(student);
-  }
+  ad = null;
+  plan.showStudent(situationFromLink(location.hash));
   ad = { facts: [], warnings: [], terms, edited: new Set(), linked: true };
   renderAd();
   $("#ad-result").scrollIntoView({ block: "start" });

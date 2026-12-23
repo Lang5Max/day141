@@ -89,9 +89,9 @@ export class Plan {
   }
 
   /** Change parts of the situation. A university id also sets the lecture periods. */
-  setSituation(patch) {
+  setSituation(patch, example = false) {
     const next = copy(this.data);
-    next.example = false;
+    next.example = example;
     if (patch.university !== undefined && patch.university !== null && patch.university !== "" && !Object.hasOwn(UNIVERSITIES, patch.university)) {
       return { ok: false, reason: `This site has lecture dates for: ${Object.values(UNIVERSITIES).map((u) => u.name).join(", ")}. For another university, enter the lecture periods.`, field: "university" };
     }
@@ -109,6 +109,22 @@ export class Plan {
       next.situation.university = null;
     }
     return this.commit(next);
+  }
+
+  /**
+   * Show the example page with what a board's link says about the student. Nothing is saved
+   * until the visitor changes something, and a saved plan is never touched.
+   */
+  showStudent(patch) {
+    if (!this.data.example) {
+      return;
+    }
+    const kept = this.data;
+    this.data = examplePlan();
+    const result = this.setSituation(patch, true);
+    if (!result.ok) {
+      this.data = kept;
+    }
   }
 
   /** Add a job, or replace the one with the same id. An example job makes room for it. */

@@ -215,7 +215,7 @@ function addOtherYears(add, situation, jobs) {
       continue;
     }
     const kept = situation.years?.[other];
-    const lectures = kept?.lectures || (situation.university ? lecturesOf(situation.university, other) : []);
+    const lectures = (kept?.university === situation.university && kept?.lectures) || (situation.university ? lecturesOf(situation.university, other) : []);
     const then = { ...situation, year: other, usedDays: 0, daysOff: [], log: {}, ...kept, lectures };
     const { used } = runAccount(then, there);
     if (study && used > ACCOUNT_DAYS) {
@@ -226,7 +226,7 @@ function addOtherYears(add, situation, jobs) {
       add("ok", "other_year", `${other}: ${days(used)} of 140 used`, `The plan also runs in ${other}, which has its own 140 days.`, ["calendar_year"]);
     }
     for (const job of there) {
-      if (job.rate !== null && job.kind !== "mandatory_internship" && job.rate < MINIMUM_WAGE[other] && job.rate >= MINIMUM_WAGE[year]) {
+      if (job.rate !== null && job.kind !== "mandatory_internship" && !(job.kind === "voluntary_internship" && daysBetween(job.from, job.to) <= 92) && job.rate < MINIMUM_WAGE[other] && job.rate >= MINIMUM_WAGE[year]) {
         add("stop", "pay_low", `${job.name || "This job"}: pays less than the ${other} minimum wage`, `${euro(job.rate)} an hour is below ${euro(MINIMUM_WAGE[other])}, the minimum in ${other}.`, ["minimum_wage"]);
       }
     }

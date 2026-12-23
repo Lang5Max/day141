@@ -93,6 +93,8 @@ export function termsFromLink(hash) {
     to: date("to"),
   };
   if (terms.from && terms.to && terms.from > terms.to) {
+    // One of them is wrong, and nobody knows which. The whole year is the careful guess.
+    delete terms.from;
     delete terms.to;
   }
   const known = Object.entries(terms).filter(([, value]) => value !== undefined);
@@ -102,7 +104,7 @@ export function termsFromLink(hash) {
 /** What a board's link says about the student, as a change to the situation. */
 export function situationFromLink(hash) {
   const query = new URLSearchParams(hash.startsWith("#job?") ? hash.slice(5) : "");
-  const used = Number(query.get("used-days") || NaN);
+  const used = Number((query.get("used-days") || "x").replace(",", "."));
   return {
     ...(YEARS.includes(Number(query.get("year"))) && { year: Number(query.get("year")) }),
     ...(Object.hasOwn(PERMITS, query.get("permit") || "") && { permit: query.get("permit") }),

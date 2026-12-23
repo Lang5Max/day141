@@ -22,7 +22,8 @@ async function serve(folder, edit, broken = () => false) {
     try {
       const body = await readFile(file.endsWith(path.sep) ? `${file}index.html` : file);
       response.writeHead(200, { "content-type": TYPES[path.extname(file)] || "text/html", "access-control-allow-origin": "*" });
-      response.end(edit ? edit(body.toString()) : body);
+      const changed = edit?.(body, file);
+      response.end(changed ?? body);
     } catch {
       response.writeHead(404);
       response.end();
@@ -32,9 +33,12 @@ async function serve(folder, edit, broken = () => false) {
   return { origin: `http://127.0.0.1:${server.address().port}`, close: () => server.close() };
 }
 
+/** A bridge that connects and then never answers. */
+const SILENT = `<script>parent.postMessage({ protocol: "nsdeploy-actions-v1", type: "ready" }, "*")</script>`;
 let bridgeDown = false;
-const site = await serve(ROOT, undefined, (file) => bridgeDown && file.includes("/bridge/"));
-const board = await serve(path.join(ROOT, "demo"), (body) => body.replace('src="../embed.js"', `src="${site.origin}/embed.js"`));
+let bridgeSilent = false;
+const site = await serve(ROOT, (body, file) => (bridgeSilent && file.endsWith("action-bridge.html") ? SILENT : body), (file) => bridgeDown && file.includes("/bridge/"));
+const board = await serve(path.join(ROOT, "demo"), (body) => body.toString().replace('src="../embed.js"', `src="${site.origin}/embed.js"`));
 const { send, run, pause, text, change, shot, problems, stop } = await startBrowser(process.argv[2]);
 const badge = (index) => run(`document.querySelectorAll("day-141")[${index}].shadowRoot.querySelector(".badge").innerText`);
 const settled = async (tries = 50) => {
@@ -87,6 +91,17 @@ try {
   await settled();
   assert.match(await badge(0), /Fits/);
   assert.match(await badge(1), /gives no hours a week/);
+
+  // A bridge that goes silent is asked twice, and only by the first badge.
+  bridgeSilent = true;
+  const quiet = Date.now();
+  await run(`{const fresh = document.createElement("body"); fresh.innerHTML = '<day-141 kind="regular" hours="20"></day-141>'.repeat(5); document.body.replaceWith(fresh);}`);
+  await settled(120);
+  assert.match(await badge(4), /did not answer/);
+  assert.ok(Date.now() - quiet < 20000, `${Date.now() - quiet} ms`);
+  bridgeSilent = false;
+  await send("Page.navigate", { url: `${board.origin}/job-board.html` });
+  await settled();
 
   // With the bridge gone, all badges say so after one wait, not one after another.
   bridgeDown = true;

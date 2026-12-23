@@ -42,14 +42,14 @@ let count = 0;
 
 /** The open bridge. A page that swaps its body takes the frame away, so look first. */
 async function openBridge() {
+  if (Date.now() < down.until) {
+    throw down.error;
+  }
   if (bridge?.port && bridge.frame?.isConnected) {
     return bridge;
   }
   bridge?.dispose();
   bridge = null;
-  if (Date.now() < down.until) {
-    throw down.error;
-  }
   const client = new ActionBridgeClient(`${HOME}bridge/action-bridge.html`, "Day 141");
   try {
     await client.connect();
@@ -67,8 +67,10 @@ async function askOnce(args) {
   let timer;
   const late = new Promise((_, reject) => {
     timer = setTimeout(() => {
-      client.dispose();
+      bridge = null;
+      // First say why. Closing the bridge rejects the question too, with other words.
       reject(Object.assign(new Error("Day 141 did not answer."), { lost: true, down: true }));
+      setTimeout(() => client.dispose());
     }, PATIENCE);
   });
   const reply = client.request("execute", { name: "check_job", args, requestId: `embed-${count}`, slyData: {} });
@@ -97,7 +99,13 @@ export function checkJob(args) {
     if (!error.lost) {
       throw error;
     }
-    return askOnce(args);
+    return askOnce(args).catch((again) => {
+      if (again.lost) {
+        // Silent twice. The other badges must not wait their turn to find out.
+        down = { until: Date.now() + REST, error: again };
+      }
+      throw again;
+    });
   }));
   queue = answer.catch(() => {});
   return answer;

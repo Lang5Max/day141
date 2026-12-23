@@ -22,7 +22,7 @@ test("unusable parts of a link are left out", () => {
 test("a link can carry the student's side, within limits", () => {
   assert.deepEqual(situationFromLink("#job?hours=20&year=2026&university=aachen&used-days=12.5&permit=study"), { year: 2026, university: "aachen", usedDays: 12.5, permit: "study" });
   assert.deepEqual(situationFromLink("#job?hours=20&year=1999&university=constructor&used-days=-1&permit=x"), {});
-  assert.deepEqual(termsFromLink("#job?hours=20&pay=15,20&from=2027-05-01&to=2027-01-01"), { hoursPerWeek: 20, rate: 15.2, from: "2027-05-01" });
+  assert.deepEqual(termsFromLink("#job?hours=20&pay=15,20&from=2027-05-01&to=2027-01-01"), { hoursPerWeek: 20, rate: 15.2 });
 });
 
 test("changing the situation never turns the example job into the visitor's own", () => {
@@ -37,6 +37,31 @@ test("changing the situation never turns the example job into the visitor's own"
   const edited = new Plan();
   edited.setJob({ id: "job1", rate: 16 });
   assert.equal(ownJobs(edited.data).length, 1);
+});
+
+test("each link brings its own student, saves nothing, and leaves a saved plan alone", () => {
+  const kept = new Map();
+  const storage = { getItem: (key) => kept.get(key) ?? null, setItem: (key, value) => kept.set(key, value), removeItem: (key) => kept.delete(key) };
+  const plan = new Plan(storage);
+  plan.showStudent({ university: "frankfurt", usedDays: 3 });
+  plan.showStudent({ university: "aachen" });
+  assert.equal(plan.data.situation.university, "aachen");
+  assert.equal(plan.data.situation.usedDays, 0);
+  assert.equal(kept.size, 0);
+  plan.setSituation({ usedDays: 9 });
+  plan.showStudent({ university: "dresden" });
+  assert.equal(plan.data.situation.university, "aachen");
+  assert.equal(kept.size, 1);
+});
+
+test("two different weeks in an ad end in Maybe when the lower one was read", () => {
+  const { terms } = readAd("Aushilfe, 15 Stunden pro Woche. Vor Feiertagen 35 Stunden pro Woche.", 2027);
+  assert.ok(terms.hoursPerWeek === 35 || terms.hoursLeast);
+});
+
+test("a short voluntary internship over New Year keeps its wage exemption", () => {
+  const { checks } = checkJob({ kind: "voluntary_internship", hoursPerWeek: 20, hourlyPay: 14, year: 2026, from: "2026-12-01", to: "2027-01-31" });
+  assert.ok(!checks.some((check) => check.level === "stop"));
 });
 
 test("a job over New Year is checked in both years", () => {
