@@ -77,6 +77,23 @@ try {
   assert.equal(await run(`document.querySelector("#example-note").hidden`), false, "a link adds nothing to the plan");
   assert.match(await text("#verdict"), /The job you came from[\s\S]*Yes/, "the big result shows the linked job, not the example");
   await shot("9-from-a-link", 1280, 1000, "#check");
+  await shot("9-from-a-link-phone", 390, 844, "#ad-result");
+  await change("#university", "aachen");
+  assert.match(await text("#verdict"), /The job you came from[\s\S]*Yes/, "setting the university keeps the linked job");
+  await change("#ad-hoursPerWeek", "16");
+  await run(`location.hash = "#rule-account"`);
+  await pause(200);
+  await run("history.back()");
+  await pause(300);
+  assert.equal(await run(`document.querySelector("#ad-hoursPerWeek").value`), "16", "going back keeps corrections");
+  await run(`location.hash = "#job?hours=999"`);
+  await pause(300);
+  assert.match(await text("#ad-result"), /no job terms this page can read/);
+  await run(`location.hash = "#job?kind=regular&hours=16&days=2&pay=15,2&from=2027-04-01&to=2027-09-30&university=berlin_tu&used-days=7"`);
+  await pause(300);
+  await run(`[...document.querySelectorAll("#ad-result button")].find(b=>/Check this job|Add it/.test(b.innerText)).click()`);
+  assert.equal(await run("location.hash"), "", "a reload does not offer the job again");
+  assert.equal(await run(`document.querySelectorAll("#jobs fieldset").length`), 1);
 
   for (const width of [320, 390, 768]) {
     await send("Emulation.setDeviceMetricsOverride", { width, height: 844, deviceScaleFactor: 1, mobile: true });

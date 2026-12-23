@@ -11,9 +11,14 @@ const ROOT = path.join(import.meta.dirname, "..");
 const TYPES = { ".js": "text/javascript", ".json": "application/json", ".css": "text/css", ".html": "text/html", ".svg": "image/svg+xml", ".woff2": "font/woff2" };
 
 /** Serve a folder. `edit` changes a file's text on the way. GitHub Pages sends the same CORS header. */
-async function serve(folder, edit) {
+async function serve(folder, edit, broken = () => false) {
   const server = createServer(async (request, response) => {
     const file = path.join(folder, path.normalize(decodeURIComponent(new URL(request.url, "http://x").pathname)));
+    if (broken(file)) {
+      response.writeHead(503);
+      response.end();
+      return;
+    }
     try {
       const body = await readFile(file.endsWith(path.sep) ? `${file}index.html` : file);
       response.writeHead(200, { "content-type": TYPES[path.extname(file)] || "text/html", "access-control-allow-origin": "*" });
@@ -27,12 +32,13 @@ async function serve(folder, edit) {
   return { origin: `http://127.0.0.1:${server.address().port}`, close: () => server.close() };
 }
 
-const site = await serve(ROOT);
+let bridgeDown = false;
+const site = await serve(ROOT, undefined, (file) => bridgeDown && file.includes("/bridge/"));
 const board = await serve(path.join(ROOT, "demo"), (body) => body.replace('src="../embed.js"', `src="${site.origin}/embed.js"`));
 const { send, run, pause, text, change, shot, problems, stop } = await startBrowser(process.argv[2]);
 const badge = (index) => run(`document.querySelectorAll("day-141")[${index}].shadowRoot.querySelector(".badge").innerText`);
-const settled = async () => {
-  for (let i = 0; i < 50; i += 1) {
+const settled = async (tries = 50) => {
+  for (let i = 0; i < tries; i += 1) {
     await pause(200);
     if (await run(`[...document.querySelectorAll("day-141")].length > 0 && [...document.querySelectorAll("day-141")].every((node) => node.result)`)) {
       await pause(300);
@@ -54,7 +60,7 @@ try {
   assert.match(await badge(3), /Fits, but read this[\s\S]*0 of 140/);
   assert.match(await badge(4), /Not like this[\s\S]*minimum wage/);
   assert.match(await badge(6), /Maybe[\s\S]*pay is missing/);
-  assert.equal(await run(`document.querySelectorAll("day-141")[0].shadowRoot.querySelector("a").href`), `${site.origin}/#job?kind=regular&hours=24&days=3&pay=15.2&from=2027-01-01&to=2027-12-31`);
+  assert.equal(await run(`document.querySelectorAll("day-141")[0].shadowRoot.querySelector("a").href`), `${site.origin}/#job?kind=regular&hours=24&days=3&pay=15.2&from=2027-01-01&to=2027-12-31&year=2027&permit=study&university=frankfurt&used-days=0`);
   await shot("board", 1280, 1500);
 
   await run(`{const n=document.querySelector("[name=fits]");n.checked=true;n.dispatchEvent(new Event("change",{bubbles:true}));}`);
@@ -75,7 +81,21 @@ try {
     assert.ok(await run("document.documentElement.scrollWidth <= window.innerWidth"), `sideways scrolling at ${width}px`);
   }
   await shot("board-phone", 390, 1600);
-  assert.deepEqual(problems.filter((problem) => !problem.includes("favicon")), [], "errors in the console");
+
+  // A page that swaps its body takes the hidden frame away. The badges open a new one.
+  await run(`{const fresh = document.createElement("body"); fresh.innerHTML = '<day-141 kind="regular" hours="20" pay="15,20"></day-141><day-141 kind="regular" pay="15"></day-141>'; document.body.replaceWith(fresh);}`);
+  await settled();
+  assert.match(await badge(0), /Fits/);
+  assert.match(await badge(1), /gives no hours a week/);
+
+  // With the bridge gone, all badges say so after one wait, not one after another.
+  bridgeDown = true;
+  const start = Date.now();
+  await run(`{document.querySelector("iframe").remove(); const fresh = document.createElement("body"); fresh.innerHTML = '<day-141 kind="regular" hours="20"></day-141>'.repeat(20); document.body.replaceWith(fresh);}`);
+  await settled(100);
+  assert.match(await badge(19), /did not answer/);
+  assert.ok(Date.now() - start < 15000, `${Date.now() - start} ms`);
+  assert.deepEqual(problems.filter((problem) => !problem.includes("favicon") && !problem.includes("503")), [], "errors in the console");
   console.log(`OK: the badge answers on ${board.origin} from ${site.origin}.`);
 } finally {
   await stop();

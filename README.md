@@ -42,10 +42,12 @@ Deleting the plan is the one action that cannot be undone, so the page asks firs
 <day-141 kind="regular" hours="24" days="3" pay="15.20" from="2027-04-01" to="2027-09-30"></day-141>
 ```
 
-The reader sees "Fits", "Maybe" or "Not like this" next to the job, with the days it costs and a link to the full answer. [The demo board](https://lang5max.github.io/day141/demo/job-board.html) shows seven made-up jobs and hides those that do not fit.
+The reader sees "Fits", "Maybe" or "Not like this" next to the job, with the days it costs and a link to the full answer. [The demo board](https://lang5max.github.io/day141/demo/job-board.html) shows seven made-up jobs and can hide those that do not fit.
 
 - [`embed.js`](embed.js) loads this site's action bridge in a hidden frame and calls `check_job`. No server and no AI model take part.
 - More attributes: `break-hours`, `year`, `university`, `used-days`, `permit`. `kind` is `regular`, `campus`, `mandatory_internship`, `voluntary_internship` or `freelance`.
+- The link in the badge opens the same job on this site, with the same year, university and days used.
+- A job that runs into another year is checked there too. Years this site has no rules for are named as not checked.
 - Every answer fires a `day141` event with the result in `detail`, so a board can filter by it.
 - A board with a content security policy has to allow `https://lang5max.github.io` in `script-src` and `frame-src`.
 
@@ -71,7 +73,7 @@ No account and no tracking. GitHub Pages hosts the files, and there is no server
 - Knows the minimum wage for 2026 and 2027, and the lecture dates of 25 universities. Some no longer list early 2026, and TU Berlin does not list winter 2027/28 yet: the page then asks for the dates. Others are entered by hand.
 - Does not compute tax, net pay or insurance contributions.
 - Where the law is silent, such as weeks that are only partly lecture time, the page says what it assumes.
-- Ads are read with fixed patterns, so unusual wording can be missed. The patterns were tuned on 186 real student ads, not measured on a separate set. The page shows what it found and what it assumed.
+- Ads are read with fixed patterns, so unusual wording can be missed. The patterns were tuned on 186 real student ads, not measured on a separate set. An independent reviewer then wrote 25 new ads: 12 were read fully right, and two led to a wrong "Fits". Those cases are fixed and are now tests, but other wording can still be misread, so the page asks you to check every field. The page shows what it found and what it assumed.
 
 ## Run and test
 

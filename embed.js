@@ -31,21 +31,74 @@ b { font-size: 1.05em; } .ok b, .watch b { color: #1e6b3f; } .ask b { color: #8a
 p { margin: 0; } small, summary { font-size: 13px; color: #52625a; } summary { cursor: pointer; } ul { margin: 4px 0 0; padding-left: 18px; }
 a { color: #1d4f91; } :focus-visible { outline: 3px solid #e0a100; outline-offset: 2px; }`;
 
+/** A lost answer is asked for again once. After that the badges rest before they try again. */
+const PATIENCE = 8000;
+const REST = 30000;
+
 let bridge = null;
+let down = { until: 0, error: null };
 let queue = Promise.resolve();
 let count = 0;
 
+/** The open bridge. A page that swaps its body takes the frame away, so look first. */
+async function openBridge() {
+  if (bridge?.port && bridge.frame?.isConnected) {
+    return bridge;
+  }
+  bridge?.dispose();
+  bridge = null;
+  if (Date.now() < down.until) {
+    throw down.error;
+  }
+  const client = new ActionBridgeClient(`${HOME}bridge/action-bridge.html`, "Day 141");
+  try {
+    await client.connect();
+  } catch {
+    down = { until: Date.now() + REST, error: Object.assign(new Error("Day 141 did not answer."), { down: true }) };
+    throw down.error;
+  }
+  bridge = client;
+  return client;
+}
+
+async function askOnce(args) {
+  const client = await openBridge();
+  count += 1;
+  let timer;
+  const late = new Promise((_, reject) => {
+    timer = setTimeout(() => {
+      client.dispose();
+      reject(Object.assign(new Error("Day 141 did not answer."), { lost: true, down: true }));
+    }, PATIENCE);
+  });
+  const reply = client.request("execute", { name: "check_job", args, requestId: `embed-${count}`, slyData: {} });
+  // After a timeout the closed bridge rejects this too. The visitor has the answer by then.
+  reply.catch(() => {});
+  try {
+    return await Promise.race([reply, late]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/** Name the attribute, not the argument behind it. */
+function problem(error) {
+  const key = error.message.match(/arguments\.(\w+)/)?.[1];
+  if (key === "hoursPerWeek" && /missing/i.test(error.message)) {
+    return "The board gives no hours a week. Ask the employer.";
+  }
+  const name = [...TERMS, ...STUDENT].find((entry) => entry[1] === key)?.[0];
+  return name ? `The board's “${name}” is not usable.` : error.message;
+}
+
 /** Ask Day 141 one question. The bridge answers one at a time, so questions wait in line. */
 export function checkJob(args) {
-  const answer = queue.then(async () => {
-    if (!bridge) {
-      const client = new ActionBridgeClient(`${HOME}bridge/action-bridge.html`, "Day 141");
-      await client.connect();
-      bridge = client;
+  const answer = queue.then(() => askOnce(args).catch((error) => {
+    if (!error.lost) {
+      throw error;
     }
-    count += 1;
-    return bridge.request("execute", { name: "check_job", args, requestId: `embed-${count}`, slyData: {} });
-  });
+    return askOnce(args);
+  }));
   queue = answer.catch(() => {});
   return answer;
 }
@@ -63,6 +116,7 @@ class Day141 extends HTMLElement {
   static observedAttributes = [...TERMS, ...STUDENT].map(([name]) => name);
 
   #run = 0;
+  #tries = 0;
 
   connectedCallback() {
     if (!this.shadowRoot) {
@@ -80,7 +134,7 @@ class Day141 extends HTMLElement {
 
   /** The attributes under the names check_job takes. */
   terms(list) {
-    return Object.fromEntries(list.filter(([name]) => this.getAttribute(name)).map(([name, key, isNumber]) => [key, isNumber ? Number(this.getAttribute(name)) : this.getAttribute(name)]));
+    return Object.fromEntries(list.filter(([name]) => this.getAttribute(name)).map(([name, key, isNumber]) => [key, isNumber ? Number(this.getAttribute(name).replace(",", ".")) : this.getAttribute(name)]));
   }
 
   /** Several attributes set at once make one question. An older answer never replaces a newer one. */
@@ -95,7 +149,15 @@ class Day141 extends HTMLElement {
     try {
       result = await checkJob(this.terms([...TERMS, ...STUDENT]));
     } catch (error) {
-      result = { ok: false, reason: error.message };
+      result = { ok: false, reason: problem(error) };
+      if (error.down && this.#tries < 3) {
+        this.#tries += 1;
+        setTimeout(() => {
+          if (run === this.#run && this.isConnected) {
+            this.ask();
+          }
+        }, REST + 500);
+      }
     }
     if (run !== this.#run) {
       return;
@@ -106,14 +168,14 @@ class Day141 extends HTMLElement {
   }
 
   paint(result) {
-    const query = new URLSearchParams(TERMS.filter(([name]) => this.getAttribute(name)).map(([name]) => [name, this.getAttribute(name)]));
+    const query = new URLSearchParams([...TERMS, ...STUDENT].filter(([name]) => this.getAttribute(name)).map(([name]) => [name, this.getAttribute(name)]));
     const link = (words) => make("a", { href: `${HOME}#job?${query}`, target: "_blank", rel: "noopener" }, words);
     if (!result.ok) {
       this.show("", make("p", {}, "Day 141 could not check this job. ", link("Try it there")), make("small", {}, result.reason));
       return;
     }
     const { account, checks, verdict, assumed } = result;
-    const reasons = checks.filter((check) => check.level === verdict && check.id !== "account").map((check) => check.title.replace(/^This job: /, ""));
+    const reasons = checks.filter((check) => check.level === verdict && !(account && check.id === "account")).map((check) => check.title.replace(/^This job: /, ""));
     const outside = checks.some((check) => check.id === "freelance");
     const cost = account && !outside ? `The year then stands at ${account.used} of ${account.limit} working days.` : "";
     this.show(verdict,

@@ -2,7 +2,7 @@
 // module. The assistant and the page's own controls call the same code in js/.
 import { MAX_AD, draftJob, readAd, spread } from "./js/ad-reader.js";
 import { CHECK_SCHEMA, DISCLAIMER, JOB_FIELDS, RULE_SCHEMA, argsOf, checkJob, getRules, termsOf } from "./js/job-check.js";
-import { plan } from "./js/plan.js";
+import { ownJobs, plan } from "./js/plan.js";
 import { PERMITS, YEARS } from "./js/rules.js";
 import { UNIVERSITIES } from "./js/universities.js";
 
@@ -68,7 +68,7 @@ export function registerActions(actions) {
     description: "Compute whether a job fits, together with the visitor's own plan on this page if they have one. Changes nothing. Use it for every what-if question, also to compare hours or days. Pass only what was said. Tell the visitor what \"assumed\" lists.",
     effect: "read",
     inputSchema: CHECK_SCHEMA,
-    execute: (args) => checkJob(args, plan.data.example ? null : plan.data),
+    execute: (args) => checkJob(args, plan.data.example ? null : { situation: plan.data.situation, jobs: ownJobs(plan.data) }),
   });
   actions.register({
     name: "get_rule",
@@ -111,7 +111,7 @@ export function registerActions(actions) {
       if (!args.name || !args.hoursPerWeek) {
         return { ok: false, reason: "A new job needs a name and its hours a week.", field: args.name ? "hoursPerWeek" : "name" };
       }
-      const { job, guesses } = draftJob(termsOf(args), plan.data.situation.year, args.name, plan.data.example ? [] : plan.data.jobs);
+      const { job, guesses } = draftJob(termsOf(args), plan.data.situation.year, args.name, ownJobs(plan.data));
       const result = changed(plan.setJob(job));
       return result.ok ? { ...result, assumed: guesses } : result;
     },

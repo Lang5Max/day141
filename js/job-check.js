@@ -58,7 +58,8 @@ export function termsOf(args) {
 export function argsOf(terms) {
   return {
     ...(terms.kind && !terms.kindUnclear && { kind: terms.kind }),
-    hoursPerWeek: terms.hoursPerWeek,
+    // The least the ad names is not the usual week. The assistant has to ask.
+    hoursPerWeek: terms.hoursLeast ? undefined : terms.hoursPerWeek,
     daysPerWeek: terms.daysPerWeek,
     breakHoursPerWeek: terms.breakHoursPerWeek,
     hourlyPay: terms.rate,
@@ -77,7 +78,7 @@ export function termsFromLink(hash) {
   }
   const query = new URLSearchParams(hash.slice(5));
   const number = (name, least, most) => {
-    const value = Number(query.get(name) || NaN);
+    const value = Number((query.get(name) || "x").replace(",", "."));
     return value >= least && value <= most ? value : undefined;
   };
   const date = (name) => (isDate(query.get(name) || "") ? query.get(name) : undefined);
@@ -91,8 +92,23 @@ export function termsFromLink(hash) {
     from: date("from"),
     to: date("to"),
   };
+  if (terms.from && terms.to && terms.from > terms.to) {
+    delete terms.to;
+  }
   const known = Object.entries(terms).filter(([, value]) => value !== undefined);
   return known.length ? Object.fromEntries(known) : null;
+}
+
+/** What a board's link says about the student, as a change to the situation. */
+export function situationFromLink(hash) {
+  const query = new URLSearchParams(hash.startsWith("#job?") ? hash.slice(5) : "");
+  const used = Number(query.get("used-days") || NaN);
+  return {
+    ...(YEARS.includes(Number(query.get("year"))) && { year: Number(query.get("year")) }),
+    ...(Object.hasOwn(PERMITS, query.get("permit") || "") && { permit: query.get("permit") }),
+    ...(Object.hasOwn(UNIVERSITIES, query.get("university") || "") && { university: query.get("university") }),
+    ...(used >= 0 && used <= 366 && Number.isInteger(used * 2) && { usedDays: used }),
+  };
 }
 
 /**

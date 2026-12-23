@@ -24,12 +24,15 @@ export function switchYear(situation, year) {
   return { ...rest, year, usedDays: 0, daysOff: [], log: {}, university, lectures: lecturesOf(university, year), ...kept, years: others };
 }
 
+/** The jobs that are the visitor's own. The made-up one leaves when a real one comes. */
+export const ownJobs = (data) => data.jobs.filter((job) => !job.sample);
+
 /** A made-up plan, so a first visit shows what the site does. */
 export function examplePlan() {
   return {
     example: true,
     situation: { permit: "study", year: 2027, university: "frankfurt", lectures: lecturesOf("frankfurt"), usedDays: 0, daysOff: [], log: {} },
-    jobs: [{ id: "job1", name: "Warehouse job, 3 long days", kind: "regular", from: "2027-01-01", to: "2027-12-31", lectureHours: spread(24, 3), breakHours: spread(24, 3), rate: 15.2 }],
+    jobs: [{ id: "job1", sample: true, name: "Warehouse job, 3 long days", kind: "regular", from: "2027-01-01", to: "2027-12-31", lectureHours: spread(24, 3), breakHours: spread(24, 3), rate: 15.2 }],
   };
 }
 
@@ -120,10 +123,9 @@ export class Plan {
       const settled = [job.lectureHours || job.breakHours ? ["hours", "days"] : [], job.kind ? ["kind"] : []].flat();
       const open = (next.jobs[index].open || []).filter((id) => !settled.includes(id));
       next.jobs[index] = { ...next.jobs[index], open, ...job };
+      delete next.jobs[index].sample;
     } else {
-      if (next.example) {
-        next.jobs = [];
-      }
+      next.jobs = ownJobs(next);
       if (next.jobs.length >= 6) {
         return { ok: false, reason: "The plan holds six jobs at most. Take one out first.", field: "id" };
       }
@@ -204,7 +206,7 @@ export class Plan {
     const { log, university, years, ...situation } = this.data.situation;
     return copy({
       version: this.version,
-      example: Boolean(this.data.example),
+      example: this.data.jobs.some((job) => job.sample),
       situation: {
         ...situation,
         permitName: PERMITS[situation.permit],

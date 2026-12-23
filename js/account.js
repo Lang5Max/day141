@@ -2,7 +2,7 @@
 // Pure functions: no page, no clock, no model. The page, the assistant and other agent
 // sites all get their numbers from here.
 import { ACCOUNT_DAYS, FLAT_WEEK, KINDS, MINIMUM_WAGE, PERMITS, WEEK_HOURS, YEARS, minijobLimit } from "./rules.js";
-import { UNIVERSITIES } from "./universities.js";
+import { UNIVERSITIES, lecturesOf } from "./universities.js";
 import { addDays, daysBetween, isDate, isoWeek, mondayOf, readable, weekday } from "./dates.js";
 
 /** Longest legal week: ten hours on six working days (§§ 3 and 11 (2) ArbZG). */
@@ -199,6 +199,48 @@ export function runAccount(situation, jobs) {
   return { weeks, used, left: ACCOUNT_DAYS - used, day141, lastGoodDay };
 }
 
+/**
+ * What a job does in the calendar years this answer is not about. Every year has its own
+ * 140 days, so a job that fits one year can break the next.
+ */
+function addOtherYears(add, situation, jobs) {
+  const study = situation.permit === "study";
+  const { year } = situation;
+  const paid = jobs.filter((job) => job.kind !== "freelance");
+  const last = paid.reduce((latest, job) => (job.to > latest ? job.to : latest), "");
+  for (const other of YEARS.filter((entry) => entry !== year)) {
+    const there = paid.filter((job) => job.from <= `${other}-12-31` && job.to >= `${other}-01-01`);
+    // Jobs that only run in the other year have no part in this one.
+    if (!there.some((job) => job.from <= `${year}-12-31` && job.to >= `${year}-01-01`)) {
+      continue;
+    }
+    const kept = situation.years?.[other];
+    const lectures = kept?.lectures || (situation.university ? lecturesOf(situation.university, other) : []);
+    const then = { ...situation, year: other, usedDays: 0, daysOff: [], log: {}, ...kept, lectures };
+    const { used } = runAccount(then, there);
+    if (study && used > ACCOUNT_DAYS) {
+      add("stop", "other_year", `Over the account in ${other} by ${days(used - ACCOUNT_DAYS)}`, `The plan also runs in ${other} and costs ${days(used)} there. Every calendar year has its own 140 days. Switch the year to see it week by week.`, ["account", "calendar_year"]);
+    } else if (study && missingTerms(then, there).length) {
+      add("ask", "other_year", `No lecture dates for ${other}`, `The plan also runs in ${other}. Switch the year and add your university's lecture periods.`, ["calendar_year", "week_count"]);
+    } else if (study && there.some((job) => !FREE_KINDS.includes(job.kind))) {
+      add("ok", "other_year", `${other}: ${days(used)} of 140 used`, `The plan also runs in ${other}, which has its own 140 days.`, ["calendar_year"]);
+    }
+    for (const job of there) {
+      if (job.rate !== null && job.kind !== "mandatory_internship" && job.rate < MINIMUM_WAGE[other] && job.rate >= MINIMUM_WAGE[year]) {
+        add("stop", "pay_low", `${job.name || "This job"}: pays less than the ${other} minimum wage`, `${euro(job.rate)} an hour is below ${euro(MINIMUM_WAGE[other])}, the minimum in ${other}.`, ["minimum_wage"]);
+      }
+    }
+  }
+  const next = YEARS.at(-1) + 1;
+  if (last >= `${next}-01-01`) {
+    const later = paid.filter((job) => job.to >= `${next}-01-01`);
+    // Treat the whole unknown year as lecture time. What fits then fits any year.
+    const { used } = runAccount({ ...situation, year: next, usedDays: 0, daysOff: [], log: {}, lectures: [{ from: `${next}-01-01`, to: `${next}-12-31` }] }, later);
+    const safe = !study || used <= ACCOUNT_DAYS;
+    add(safe ? "watch" : "ask", "later_year", `The time from ${next} on is not checked`, `${safe ? (study ? "The days would fit there too under the same rules." : "") : "These hours may be too many there."} The ${next} minimum wage and lecture dates are not on this site yet. Check again before that year starts.`.trim(), ["calendar_year"]);
+  }
+}
+
 /** Cap the hours in lecture weeks at 20 by shortening each day in proportion. */
 function capped(job) {
   const total = sum(job.lectureHours);
@@ -332,6 +374,7 @@ export function assess(situation, jobs) {
     addPayChecks(add, job, situation, name(job));
   }
   addTimeChecks(add, account, situation.permit);
+  addOtherYears(add, situation, jobs);
 
   const order = ["stop", "ask", "watch", "ok"];
   checks.sort((a, b) => order.indexOf(a.level) - order.indexOf(b.level));

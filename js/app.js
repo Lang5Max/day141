@@ -4,8 +4,8 @@ import { draftJob, questions, readAd } from "./ad-reader.js";
 import { drawYear, weekNote } from "./chart.js";
 import { addDays, readable, weekdayName } from "./dates.js";
 import { EXAMPLES, runExample } from "./example-chat.js";
-import { termsFromLink } from "./job-check.js";
-import { plan } from "./plan.js";
+import { situationFromLink, termsFromLink } from "./job-check.js";
+import { ownJobs, plan } from "./plan.js";
 import { ACCOUNT_DAYS, CHECKED, KINDS, PERMITS, RULES, YEARS } from "./rules.js";
 import { UNIVERSITIES } from "./universities.js";
 
@@ -25,6 +25,8 @@ Selbstständige Arbeitsweise und gute Deutschkenntnisse setzen wir voraus.`;
 let picked = null;
 let current = null;
 let ad = null;
+let linkRead = "";
+let trialShown = false;
 
 /** Build an element: make("p", {class: "x"}, "text", child). */
 function make(tag, attributes = {}, ...children) {
@@ -120,7 +122,7 @@ function jobCard(job) {
 }
 
 function renderInputs() {
-  const { situation, jobs, example } = plan.data;
+  const { situation, jobs } = plan.data;
   options($("#permit"), Object.entries(PERMITS), situation.permit);
   options($("#year-select"), YEARS.map((year) => [year, year]), situation.year);
   options($("#university"), [["", "Another, I enter the dates"], ...Object.entries(UNIVERSITIES).map(([id, entry]) => [id, entry.name])], situation.university || "");
@@ -135,7 +137,7 @@ function renderInputs() {
   if (!jobs.length) {
     $("#jobs").append(make("p", { class: "hint" }, "No job yet. Read an ad above or add one by hand."));
   }
-  $("#example-note").hidden = !example;
+  $("#example-note").hidden = !jobs.some((job) => job.sample);
 }
 
 // ---- Result ----
@@ -146,9 +148,11 @@ function ruleLinks(ids) {
 
 /** With no job of their own yet, visitors see the job from the ad or link in full. */
 function renderOutcome() {
-  const { situation, jobs, example } = plan.data;
-  const trial = ad && (example || !jobs.length) ? assess(situation, [draftJob(ad.terms, situation.year).job]) : null;
-  current = trial?.ok ? trial : plan.assess();
+  const { situation, jobs } = plan.data;
+  const example = jobs.some((job) => job.sample);
+  const trial = ad && !ownJobs(plan.data).length ? assess(situation, [draftJob(ad.terms, situation.year, ad.linked ? "The linked job" : undefined).job]) : null;
+  trialShown = Boolean(trial?.ok);
+  current = trialShown ? trial : plan.assess();
   $("#example-tag").hidden = !trial?.ok && !example;
   $("#example-tag").textContent = trial?.ok ? `${ad.linked ? "The job you came from" : "The job in this ad"}, not in your plan yet` : "Example, not your plan";
   $("#result").dataset.verdict = trial?.ok || jobs.length ? current.verdict : "ok";
@@ -238,7 +242,7 @@ function csv() {
   const head = ["week", "monday", "period", ...Array.from({ length: 7 }, (_, i) => `${weekdayName(i)} hours`), "week hours", "days by day", "days by week", "days counted", "days used so far", "days written down"];
   const rows = current.weeks.map((week) => [week.week, week.monday, week.lecture ? "lecture" : "break", ...week.byWeekday, week.hours, week.byDay, week.byWeek ?? "", week.cost, week.total, week.byWeekday.filter((_, i) => Object.hasOwn(situation.log, addDays(week.monday, i))).length]);
   const url = URL.createObjectURL(new Blob([[head, ...rows].map((row) => row.join(",")).join("\r\n")], { type: "text/csv" }));
-  const link = make("a", { href: url, download: `working-days-${situation.year}.csv` });
+  const link = make("a", { href: url, download: `working-days-${situation.year}${trialShown ? "-if-you-take-this-job" : ""}.csv` });
   link.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
@@ -270,13 +274,27 @@ function readTheAd() {
 
 /** Open a job another site linked to. Nothing is added to the plan until the visitor says so. */
 function readTheLink() {
+  // Coming back from a rule must not undo what the visitor corrected.
+  if (!location.hash.startsWith("#job?") || (ad && linkRead === location.hash)) {
+    return;
+  }
+  linkRead = location.hash;
   const terms = termsFromLink(location.hash);
   if (!terms) {
+    ad = null;
+    $("#ad-result").replaceChildren(make("p", { class: "error" }, "This link holds no job terms this page can read. Paste the ad instead."));
+    renderOutcome();
     return;
+  }
+  // The board's word on the student counts only for visitors who saved nothing here.
+  const student = plan.data.example ? situationFromLink(location.hash) : {};
+  if (Object.keys(student).length) {
+    ad = null;
+    plan.setSituation(student);
   }
   ad = { facts: [], warnings: [], terms, edited: new Set(), linked: true };
   renderAd();
-  $("#check").scrollIntoView({ block: "start" });
+  $("#ad-result").scrollIntoView({ block: "start" });
 }
 
 /** One field of the reading, with the words it was read from or the guess in its place. */
@@ -295,6 +313,10 @@ function adField([key, label], job) {
     if (key === "hoursPerWeek") {
       delete terms.hoursLeast;
     }
+    if (key === "daysPerWeek" && value !== "") {
+      // 3.5 days are 3 in one week and 4 in the next. Count the dearer one.
+      terms[key] = Math.min(7, Math.max(1, Math.ceil(asNumber(value) || 1)));
+    } else
     if (value === "") {
       delete terms[key];
     } else {
@@ -322,13 +344,21 @@ function adField([key, label], job) {
 function renderAd() {
   const box = $("#ad-result");
   const { year } = plan.data.situation;
-  const own = plan.data.example ? [] : plan.data.jobs;
-  const { job, guesses } = draftJob(ad.terms, year, undefined, own);
+  const own = ownJobs(plan.data);
+  const { job, guesses } = draftJob(ad.terms, year, ad.linked ? "The linked job" : undefined, own);
   const preview = assess(plan.data.situation, [...own, { ...job, id: "preview" }]);
   const add = make("button", { type: "button", disabled: !preview.ok, onclick: () => {
+    const kept = ad;
     const { terms } = ad;
     ad = null;
-    if (report(plan.setJob(job))) {
+    if (!report(plan.setJob(job))) {
+      ad = kept;
+      renderAd();
+    } else {
+      if (location.hash.startsWith("#job?")) {
+        // A reload must not offer the same job again.
+        history.replaceState(null, "", location.pathname + location.search);
+      }
       box.replaceChildren(make("p", { class: "hint", id: "ad-added" }, "Added to your jobs below. You can change it there."));
       askEmployer(terms);
       $("#result").focus({ preventScroll: true });
@@ -337,14 +367,16 @@ function renderAd() {
   } }, own.length ? "Add it to my jobs" : "Check this job");
   const reasons = preview.ok ? preview.checks.filter((check) => check.level === preview.verdict).map((check) => check.title) : [];
   const spreadNote = guesses.find((guess) => guess.startsWith("its days"));
+  const answer = preview.ok
+    ? make("p", { class: `preview ${preview.verdict}` }, make("b", {}, preview.headline), ` ${reasons.join(". ")}.${preview.account && preview.verdict !== "ok" ? ` ${preview.account.used} of 140 days in ${year}.` : ""}`)
+    : make("p", { class: "error" }, preview.reason);
   box.replaceChildren(...[
     make("h3", {}, ad.linked ? "The job you came from" : "What the ad says"),
-    make("p", { class: "hint" }, ad.linked ? "Another site sent these terms. They are counted with your own university and days, so set those too." : "Correct anything that is wrong. The answer follows."),
+    ad.linked ? answer : null,
+    make("p", { class: "hint" }, ad.linked ? "Another site sent these terms. They are counted with the university and the days used under “About you”, so check those." : "Correct anything that is wrong. The answer follows."),
     make("div", { class: "grid2 ad-fields" }, ...AD_FIELDS.map((field) => adField(field, job))),
     ...ad.warnings.map((warning) => make("p", { class: "warning" }, warning.text)),
-    preview.ok
-      ? make("p", { class: `preview ${preview.verdict}` }, make("b", {}, preview.headline), ` ${reasons.join(". ")}.`)
-      : make("p", { class: "error" }, preview.reason),
+    ad.linked ? null : answer,
     spreadNote ? make("p", { class: "hint" }, `Counted together with your other jobs: ${spreadNote}.`) : null,
     add,
   ].filter(Boolean));
@@ -441,7 +473,7 @@ $("#add-off").addEventListener("click", () => {
   const year = plan.data.situation.year;
   report(plan.setSituation({ daysOff: [...plan.data.situation.daysOff, { from: `${year}-08-02`, to: `${year}-08-15` }] }));
 });
-$("#add-job").addEventListener("click", () => report(plan.setJob(draftJob({ kind: "regular", hoursPerWeek: 16 }, plan.data.situation.year, `Job ${plan.data.example ? 1 : plan.data.jobs.length + 1}`, plan.data.example ? [] : plan.data.jobs).job)));
+$("#add-job").addEventListener("click", () => report(plan.setJob(draftJob({ kind: "regular", hoursPerWeek: 16 }, plan.data.situation.year, `Job ${ownJobs(plan.data).length + 1}`, ownJobs(plan.data)).job)));
 $("#read-ad").addEventListener("click", readTheAd);
 $("#sample-ad").addEventListener("click", () => {
   $("#ad").value = SAMPLE_AD;
