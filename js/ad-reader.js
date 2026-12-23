@@ -9,7 +9,7 @@ export const MAX_AD = 12000;
 const MAX_WEEK = 80;
 const HOURS = "(?:std\\.?|stunden|stündige?|h|hrs?\\.?|hours?)(?![a-zäöüß])";
 const WEEK = "(?:woche|wo\\.?|week|wk)(?![a-zäöüß])";
-const PER_WEEK = `\\]?\\s*(?:zeit\\s+|work\\s+)?(?:\\/|pro|per|a|die|in der|je|wöchentlich in der)?\\s*${WEEK}`;
+const PER_WEEK = `\\]?\\s*(?:zeit\\s+|work\\s+)?(?:\\/|pro|per|a|each|every|die|in der|je|wöchentlich in der)?\\s*${WEEK}`;
 const SHIFT = "(?:arbeitstag|tag|day|schicht|shift|nacht|night|abend|evening|einsatz)(?![a-zäöüß])";
 const PER_DAY = `(?:\\s*(?:\\/|pro|per|am|a|an|je|each|every|jeden?)\\s*${SHIFT}|\\s*(?:täglich|daily)(?![a-zäöüß]))`;
 const PER_MONTH = "\\s*(?:\\/|pro|per|im|a|je)\\s*(?:monat|month)";
@@ -38,10 +38,10 @@ function amount(text) {
 const KIND_PATTERNS = [
   ["mandatory_internship", /pflichtpraktik\w*|mandatory internship|compulsory internship/gi],
   ["voluntary_internship", /freiwillige[sn]? praktik\w*|voluntary internship/gi],
-  ["freelance", /freiberuf\w*|free-?lanc\w*|(?:klein(?:st)?|eigene[mns]? )gewerbe\w*|gewerbetreibend\w*|gewerbe(?:schein|anmeldung)\w*|gewerbe anmelden|trade licen[cs]e|business licen[cs]e|(?:auf|als|gegen|per) honorar\b|auf (?:eigene )?rechnung|honorar(?:basis|kraft|kräfte|vertrag)\w*|freie[rn]?\s+mitarbeit\w*|\(\s*selbst(?:st)?ändig\w*\s*\)|selbst(?:st)?ändig tätig|als selbst(?:st)?ändige\w*|selbst(?:st)?ändige[rn]?\s+(?:basis|tätigkeit|kurier\w*|fahrer\w*|partner\w*|vertriebs\w*)|self-?\s?employed|independent contractors?|contractor (?:role|position|basis|agreement|job)|as an? contractor|you invoice|(?:stellst|schreibst|stellen|schreiben)[^.\n]{0,30}\brechnung(?:en)?\b|monthly invoice|send (?:us )?(?:an |your )?invoices?|invoice us|subunternehmer\w*/gi],
+  ["freelance", /freiberuf\w*|free-?lanc\w*|(?:klein(?:st)?|eigene[mns]? )gewerbe\w*|gewerbetreibend\w*|gewerbe(?:schein|anmeldung)\w*|gewerbe anmelden|trade licen[cs]e|business licen[cs]e|(?:auf|als|gegen|per) honorar\b|auf (?:eigene )?rechnung|honorar(?:basis|kraft|kräfte|vertrag)\w*|freie[rn]?\s+mitarbeit\w*|\(\s*selbst(?:st)?ändig\w*\s*\)|selbst(?:st)?ändig tätig|als selbst(?:st)?ändige\w*|selbst(?:st)?ändige[rn]?\s+(?:basis|tätigkeit|kurier\w*|fahrer\w*|partner\w*|vertriebs\w*)|self-?\s?employed|independent contractors?|contractor (?:role|position|basis|agreement|job)|as an? contractor|(?:in bar |cash |direkt )(?:von den|vom|from the) (?:schüler|kunde|eltern|pupil|student|customer|parent)\w*|you invoice|(?:stellst|schreibst|stellen|schreiben)[^.\n]{0,30}\brechnung(?:en)?\b|monthly invoice|send (?:us )?(?:an |your )?invoices?|invoice us|subunternehmer\w*/gi],
   ["campus", /studentische[nr]?\s+(?:und wissenschaftliche[nr]?\s+)?hilfskr[aä]ft\w*|wissenschaftliche[nr]?\s+hilfskr[aä]ft\w*|\bhiwi\b|student (?:research |teaching )?assistant/gi],
   ["voluntary_internship", /praktikum|praktikant\w*|\binternship\b|\bintern\b/gi],
-  ["regular", /werk[\s-]?student\w*|working student|mini-?job\w*|midi-?job\w*|aushilfe\w*|teilzeit\w*|part-?time|studentenjob|ferienjob|nebenjob|student job|festanstellung|arbeitsvertrag|fest\s?angestellt\w*|employment contract|kurzfristige beschäftigung/gi],
+  ["regular", /werk[\s-]?stud(?:ent|ierend)\w*|working student|mini-?job\w*|midi-?job\w*|aushilfe\w*|teilzeit\w*|part-?time|studentenjob|ferienjob|nebenjob|student job|festanstellung|arbeitsvertrag|fest\s?angestellt\w*|employment contract|kurzfristige beschäftigung/gi],
 ];
 const CAMPUS_PLACE = /universität|university|hochschule|\buni\b|\binstituts?\b|institute\b|lehrstuhl|fakultät|faculty|fachbereich|fraunhofer|max[- ]planck|helmholtz|leibniz|professor|professur|studierendenwerk/i;
 const COMPANY = /\bgmbh\b|\bhotel|restaurant|gastronomie|supermarkt|\bkg\b|\binc\b|\bltd\b|kanzlei|praxis\b|\bpractice\b|agentur|agency|start-?up/i;
@@ -54,7 +54,7 @@ const EITHER_INTERNSHIP = /freiwillig(?![^.\n]{0,60}\b(?:nicht|kein))|voluntary(
 /** The part of the sentence before and after a position, up to the nearest stop. */
 function around(text, start, end, reach = 60) {
   return {
-    before: text.slice(Math.max(0, start - reach), start).split(/[.!?;\n]\s|\n|[;!?]/).at(-1),
+    before: text.slice(Math.max(0, start - reach), start).split(/(?<!\b(?:ca|approx|mind|max|min|inkl|incl|std|b|e\.g))[.!?;\n]\s|\n|[;!?]/i).at(-1),
     after: text.slice(end, end + reach).split(/[.!?;,\n]/)[0],
   };
 }
@@ -187,7 +187,7 @@ function readKind(text, terms, warnings, fact) {
   }
   // The title names the job. "First experience from an internship" further down does not.
   const title = text.trimStart().split("\n")[0].slice(0, 120);
-  if (/werk[\s-]?student|working student|mini-?job|aushilfe|ferienjob/i.test(title) && !/praktik|\bintern/i.test(title)) {
+  if (/werk[\s-]?stud(?:ent|ierend)|working student|mini-?job|aushilfe|ferienjob/i.test(title) && !/praktik|\bintern/i.test(title)) {
     // A passing "freelance" says nothing either, unless the title or the contract has it.
     const meant = /free-?lanc/i.test(title) || /\b(?:as|on|als|auf)\s+(?:an?\s+)?free-?lanc/i.test(text);
     const strong = found.filter((entry) => entry.kind === "regular" || (entry.kind === "freelance" && (meant || !/^free-?lanc/i.test(entry.match[0]))));
@@ -225,7 +225,7 @@ function readKind(text, terms, warnings, fact) {
 }
 
 // Hours in these sentences belong to the shop or the team, not to the job.
-const OTHERS_HOURS = /unser(?:e|em)? (?:team|kolleg|betrieb|geschäft|laden)|our (?:team|staff|shop|office (?:is|hours))|öffnungszeit|geöffnet|opening hours|open from|erreichbar|innerhalb (?:von|der)|binnen|within (?:\d|the)|rund um die uhr|bürozeit|hotline|antwort|reply|überstunden|overtime|kündigung/i;
+const OTHERS_HOURS = /unser(?:e|em)? (?:team|kolleg|betrieb|geschäft|laden)|our (?:team|staff|shop|office (?:is|hours))|öffnungszeit|geöffnet|opening hours|open from|erreichbar|innerhalb (?:von|der)|binnen|within (?:\d|the)|rund um die uhr|bürozeit|hotline|antwort|reply|überstunden|overtime|kündigung|richtwert|beispiel|\bz\.\s?b\.|\be\.g\.|example|estimate|guideline|guide value|based on|basierend|berechn/i;
 
 const PLACE = /office(?! (?:assistant|manager|help))|büro(?!hilfe|kraft|assist|kauf)|vor ort|on-?site|remote|mobil|from home|homeoffice|home-office|zuhause|hybrid|präsenz|in person|\buni\b|\bfrei\b|holiday|urlaub/i;
 
@@ -248,7 +248,8 @@ function readHours(text, terms, warnings, fact) {
   // A line about the semester break often has its own, higher hours. Read it on its own.
   const breakWords = "(?:semesterferien|vorlesungsfreie[nr]? zeit|semester break|lecture-free)";
   const find = (pattern) => text.match(new RegExp(pattern, "i"));
-  const breakPart = find(`${breakWords}[^.\\n]{0,60}?${RANGE}${HOURS}`) || find(`${RANGE}${HOURS}[^.,;\\n]{0,40}?${breakWords}`);
+  // "20 hours a week (more in the semester break)" gives the number for lecture time.
+  const breakPart = find(`${breakWords}[^.\\n]{0,60}?${RANGE}${HOURS}`) || find(`${RANGE}${HOURS}(?:(?!mehr|\\bmore|länger|longer)[^.,;\\n]){0,40}?${breakWords}`);
   const breakFull = find(`${breakWords}[^.\\n]{0,40}?(?:vollzeit|full[- ]?time)`) || find(`(?:vollzeit|full[- ]?time)[^.\\n]{0,40}?${breakWords}`);
   const rest = breakPart ? text.slice(0, breakPart.index) + " ".repeat(breakPart[0].length) + text.slice(breakPart.index + breakPart[0].length) : text;
   /** The first match of the first pattern that does not talk about somebody else's hours. */
@@ -292,17 +293,18 @@ function readHours(text, terms, warnings, fact) {
     `(?:(\\d)\\s*(?:-|–|bis|to)\\s*)?(?<![\\d.,])(\\d)\\s*(?:x|mal|times)?\\s*(?:lange[nr]?\\s+|full\\s+|volle[nr]?\\s+)?${DAYS}${PER_WEEK}`,
     `()(?<!(?:bei|basis|based on|for)\\s(?:einer|der|an?)\\s)(?<![\\d.,])(\\d)[\\s-]?(?:tage?|days?)[\\s-]${WEEK}`,
     `(?:\\ban|\\bauf|\\bon|\\bover|\\bacross)\\s+(?:(\\d)\\s*(?:-|–|bis|to|oder|or)\\s*)?(\\d)\\s*(?:tagen?|days?)(?![a-zäöüß])(?!${PER_MONTH})`,
+    `${HOURS}${PER_WEEK}[\\s,(/|]{1,4}(?:an\\s+)?(?:(\\d)\\s*(?:-|–|bis|to)\\s*)?(\\d)\\s*(?:tagen?|days?)(?![a-zäöüß])(?!${PER_MONTH})(?!\\s*(?:urlaub|homeoffice|home|remote|holiday|vacation))`,
   );
-  const anyWords = anyDays ? null : search(`(?<![a-zäöüß])(${Object.keys(COUNT_WORDS).join("|")})\\s+(?:full\\s+|volle\\s+)?${DAYS}${PER_WEEK}`);
+  const anyWords = anyDays ? null : search(`(?<![a-zäöüß])(${Object.keys(COUNT_WORDS).join("|")})\\s+(?:full\\s+|volle\\s+)?${DAYS}${PER_WEEK}`, `(?:\\ban|\\bauf|\\bon|\\bover)\\s+(${Object.keys(COUNT_WORDS).join("|")})\\s+(?:tagen|days)(?![a-zäöüß])(?!${PER_MONTH})`);
   // "Two days a week in the office" says where, not how many days. Five is all of them.
   const isAll = (match, count) => match && (count >= 5 || !PLACE.test(lineAround(rest, match)));
   const dayCount = isAll(anyDays, Number(anyDays?.[2])) ? anyDays : null;
   const dayWords = isAll(anyWords, COUNT_WORDS[anyWords?.[1].toLowerCase()]) ? anyWords : null;
   const perDay = search(`${RANGE}${HOURS}${PER_DAY}`, `(?:täglich|daily|schichtdauer|pro tag|per day)[\\s:]+(?:von\\s+|of\\s+)?${RANGE}${HOURS}(?!${PER_WEEK})`, `${RANGE}(?:stunden?|std|hours?|h)[\\s-]*(?:schicht(?:en)?|tage?|shifts?|days?)(?![a-zäöüß])`);
   const dayHours = perDay || search(`(?:à|je|jeweils|mit|of|with|for)\\s+${RANGE}${HOURS}(?!${PER_WEEK})`);
-  const monthHours = search(`(?:(\\d{1,3})\\s*(?:-|–|bis|to)\\s*)?(?<![\\d.,])(\\d{1,3})\\s*${HOURS}${PER_MONTH}`);
+  const monthHours = search(`(?:teilzeit|part-?time|umfang)[^\\n\\d]{0,15}()(?<!\\d)(1\\d\\d|9\\d|8[1-9])\\s*${HOURS}(?!${PER_WEEK})`, `(?:(\\d{1,3})\\s*(?:-|–|bis|to)\\s*)?(?<![\\d.,])(\\d{1,3})\\s*${HOURS}${PER_MONTH}`);
   const clock = readClock(rest);
-  const named = perDay && !dayCount && !dayWords ? readWeekdays(rest) : null;
+  const named = !dayCount && !dayWords ? readWeekdays(rest, !perDay) : null;
 
   const shiftCount = shifts && (COUNT_WORDS[shifts[1].toLowerCase()] || Number(shifts[1]));
   if (shifts && shiftCount <= 7 && number(shifts[3]) * shiftCount <= MAX_WEEK) {
@@ -356,7 +358,11 @@ function readHours(text, terms, warnings, fact) {
   } else if (clock) {
     terms.daysPerWeek = clock.days;
     terms.hoursPerWeek = clock.hours * clock.days;
-    fact("hoursPerWeek", "Hours from the times", `${clock.hours} a day on ${clock.days} days, breaks included`, clock.match);
+    fact("hoursPerWeek", "Hours from the times", `${clock.hours} a day on ${clock.days} ${clock.days === 1 ? "day" : "days"}, breaks included`, clock.match);
+    if (clock.more) {
+      terms.hoursLeast = true;
+      warnings.push({ id: "hours_more", text: "The ad names other days too. Enter the hours of your fullest week.", quote: quoteAt(text, clock.match) });
+    }
   } else if (perDay) {
     warnings.push({ id: "hours_day", text: `The ad gives ${perDay[2]} hours a day, but not on how many days a week. Ask, and enter the hours a week.`, quote: quoteAt(text, perDay) });
   } else {
@@ -397,6 +403,8 @@ const TO = "\\s*(?:-|–|bis|to)\\s*";
 /** "Mo-Fr", or at least two days in a list: "Montag, Mittwoch und Freitag". */
 const DAY_SET = `(?:${DAY}${TO}${DAY}|${DAY}(?:\\s*(?:,|und|and|&|\\+|,\\s*(?:und|and))\\s*${DAY})+)`;
 
+const FULL_DAYS = /(?<![a-zäöüß])(?:(?:mon|diens|donners|frei|sams|sonn)tag|mittwoch|(?:mon|tues|wednes|thurs|fri|satur|sun)day)s?(?![a-zäöüß])/gi;
+
 /** The weekdays a DAY_SET names, 0 for Monday. */
 function daysIn(words) {
   const found = [...words.matchAll(new RegExp(DAY, "gi"))].map((match) => DAY_NAMES.findIndex((entry) => entry.split("|").includes(match[0].slice(0, 2).toLowerCase())));
@@ -406,10 +414,12 @@ function daysIn(words) {
   return [...new Set(found)];
 }
 
-/** The weekdays an ad names for the job, as {days, match}, or null. */
-function readWeekdays(text) {
+/** The weekdays an ad names for the job, as {days, match}, or null. `fixed` wants words that say so. */
+function readWeekdays(text, fixed = false) {
   for (const match of text.matchAll(new RegExp(DAY_SET, "gi"))) {
-    if (!OTHERS_HOURS.test(around(text, match.index, match.index).before) && !PLACE.test(lineAround(text, match))) {
+    // "So we" and "do we" are words, not Sunday and Wednesday.
+    if (!/\bwe\b|\bso\b|\bdo\b/.test(match[0]) && !/\bwe\b/i.test(match[0]) && !OTHERS_HOURS.test(around(text, match.index, match.index).before) && !PLACE.test(lineAround(text, match))
+      && (!fixed || (/\b(?:immer|jeden|jede woche|feste?|fixed|always|every)\b/i.test(lineAround(text, match)) && !/\b(?:auch|also|oder|or|gelegentlich|bereit\w*|willing)\b/i.test(lineAround(text, match))))) {
       return { days: daysIn(match[0]), match };
     }
   }
@@ -419,7 +429,9 @@ function readWeekdays(text) {
 /** Read "Mo-Fr 6:00-14:00 Uhr" as {days, hours, match}, or null. */
 function readClock(text) {
   const time = "(\\d{1,2})(?:[:.](\\d{2}))?\\s*(am|pm|uhr|h)?";
-  const pattern = new RegExp(`(${DAY_SET})[^\\d\\n.]{0,16}${time}\\s*(?:-|–|bis|to)\\s*${time}`, "gi");
+  // One day alone counts only as "mittwochs" or "jeden Samstag".
+  const single = `(?:(?<=\\b(?:jeden|immer|every|den)\\s+)${DAY}|(?<![a-zäöüß])(?:montag|dienstag|mittwoch|donnerstag|freitag|samstag|sonntag|monday|tuesday|wednesday|thursday|friday|saturday|sunday)s)(?![a-zäöüß])`;
+  const pattern = new RegExp(`(${DAY_SET}|${single})[^\\d\\n.]{0,16}${time}\\s*(?:-|–|bis|to)\\s*${time}`, "gi");
   for (const match of text.matchAll(pattern)) {
     if (OTHERS_HOURS.test(around(text, match.index, match.index).before)) {
       continue;
@@ -429,7 +441,9 @@ function readClock(text) {
     const end = clock(match[5], match[6], match[7]);
     const hours = Math.round((end - start + 24) % 24 * 4) / 4;
     if ((match[3] || match[4] || match[7]) && hours > 0 && hours <= 12) {
-      return { days: daysIn(match[1]).length, hours, match };
+      const days = daysIn(match[1]);
+      const elsewhere = days.length === 1 && daysIn((text.replace(match[0], " ").match(FULL_DAYS) || []).join(" ")).some((day) => !days.includes(day));
+      return { days: days.length, hours, match, more: elsewhere };
     }
   }
   return null;
@@ -459,6 +473,13 @@ function readPay(text, year, terms, warnings, fact) {
     }
     return null;
   };
+  // "Pro 90-Minuten-Einheit 26 €"
+  const unit = search(`(?:pro|per|je)\\s+()(\\d{2,3})[\\s-]*min(?:uten?|utes?)?[^\\d\\n.]{0,80}?${MONEY}\\s*${CURRENCY}`) || null;
+  if (unit && Number(unit[2]) >= 30 && Number(unit[2]) <= 240) {
+    terms.rate = Math.round(amount(unit[3]) * 6000 / Number(unit[2])) / 100;
+    fact("rate", "Pay an hour", `€${terms.rate.toFixed(2)}, from ${unit[3]} € for ${unit[2]} minutes`, unit);
+    return;
+  }
   // "14 Euro 60 pro Stunde"
   const split = search(`(?<![\\d.,])(\\d{1,3})\\s*${CURRENCY}\\s*(\\d{2})${per}${HOUR}`);
   if (split) {
@@ -547,7 +568,7 @@ function readDates(text, year, terms, fact) {
       return;
     }
   }
-  const from = find(`(?:\\bab(?: dem)?|\\bvom|\\bfrom|starting(?: on| in)?|start(?:datum| date)?:?|beginn:?|(?<!bis )zum)\\s+${ROUGH}(${full}|${MONTH}(?=\\s*(?:\\/|oder|or)\\s*${MONTH}\\s+\\d{4}))`);
+  const from = find(`(?:\\bab(?: dem)?|\\bvom|\\bfrom|starting(?: on| in)?|start(?:datum| date)?:?(?: ist| is)?(?: im| in| am| on)?|beginn:?|(?<!bis )zum)\\s+${ROUGH}(${full}|${MONTH}(?=\\s*(?:\\/|oder|or)\\s*${MONTH}\\s+\\d{4}))`);
   // "Februar/März 2027": the earlier month, in the year named after the second one.
   let start = from && (readDate(from[1]) || readDate(`${from[1]} ${text.slice(from.index).match(/\d{4}/)?.[0]}`));
   if (start) {
@@ -555,7 +576,7 @@ function readDates(text, year, terms, fact) {
     fact("from", "First day", start, from);
   } else {
     // "ab 1. März", with no year
-    const bare = find(`(?:\\bab(?: dem)?|\\bfrom|starting(?: on| in)?|beginn:?)\\s+${ROUGH}(?:${open})(?!\\s*\\d)`);
+    const bare = find(`(?:\\bab(?: dem)?|\\bfrom|starting(?: on| in)?|start(?: ist| is)?(?: im| in| am| on)|beginn:?)\\s+${ROUGH}(?:${open})(?!\\s*\\d)`);
     start = bare && makeDate(year, bare[2] || monthNumber(bare[4]), bare[1] || bare[3] || 1);
     if (start) {
       terms.from = start;
@@ -573,11 +594,15 @@ function readDates(text, year, terms, fact) {
   }
   // "At least 3 months" and "3 to 6 months" are not an end date.
   const length = text.match(/(?<!(?:mindestens|mind\.|at least|minimum(?: of)?|min\.|\d\s*(?:-|–|bis|to)|bis zu|up to|über|over)\s*)(?<!\d)(\d{1,2})\s*(?:monaten?|months?)\b/i);
-  if (length && start) {
+  // "Auf 1 Jahr angelegt", but not "one year of experience".
+  const years = text.match(/(?:befristet auf|(?:einsatz|vertrag|stelle|job|contract|position)[^.\n]{0,25}\b(?:auf|für|for)|laufzeit:?|dauer:?|duration:?)\s+(ein|one|1|zwei|two|2)\s+(?:jahre?|years?)\b(?!\s+(?:erfahrung|of experience|berufs))/i);
+  const span = length || years;
+  if (span && start) {
     const [y, m, d] = start.split("-").map(Number);
-    const target = new Date(Date.UTC(y, m - 1 + Number(length[1]), d)).toISOString().slice(0, 10);
+    const count = length ? Number(length[1]) : 12 * (COUNT_WORDS[years[1].toLowerCase()] || Number(years[1]));
+    const target = new Date(Date.UTC(y, m - 1 + count, d)).toISOString().slice(0, 10);
     terms.to = addDays(target, -1);
-    fact("to", "Last day", `${terms.to}, from “${length[0]}”`, length);
+    fact("to", "Last day", `${terms.to}, from “${span[0]}”`, span);
   }
 }
 

@@ -221,6 +221,35 @@ const WRONG_YES = [
   ["Werkstudent, 30 Tage Urlaub (bei einer 5-Tage-Woche), 20 Std./Woche", { daysPerWeek: null }],
 ];
 
+// Patterns from 25 new real ads, labelled by hand, in our own words.
+const SECOND_SET = [
+  ["Fahrer auf Minijob-Basis oder Teilzeit (100 Stunden)", { hoursPerWeek: 23 }],
+  ["Küchenhilfe, 15 € pro Stunde. Feste Schichten immer am Samstag und Sonntag.", { daysPerWeek: 2 }],
+  ["Küchenhilfe, 15 € pro Stunde. Schichten auch am Samstag und Sonntag.", { daysPerWeek: null }],
+  ["Hilfskraft Lager, bis 20 Stunden pro Woche (Mehrarbeit in der vorlesungsfreien Zeit möglich)", { hoursPerWeek: 20, breakHoursPerWeek: null }],
+  ["Aushilfe am Stand, wenn du mittwochs von etwa 9 - 15 Uhr Zeit hast", { hoursPerWeek: 6, daysPerWeek: 1, hoursLeast: null }],
+  ["Aushilfe jeden Samstag von 9:00 bis 15:00 Uhr und jeden Montag von 9:00 bis 12:00 Uhr", { hoursLeast: true }],
+  ["Kurier, Teilzeit.\n*Richtwert bei ca. 40 Stunden pro Woche.", { hoursPerWeek: null }],
+  ["Rider, part-time.\n*Estimate based on approx. 40 hours per week.", { hoursPerWeek: null }],
+  ["Nachhilfe als Studentenjob: pro 90-Minuten-Einheit 26 €, ausgezahlt in bar von den Schülern", { kind: "freelance", rate: 17.33 }],
+  ["Werkstudierende (m/w/d) Einkauf\nSpäter ist auch ein Praktikum möglich.", { kind: "regular" }],
+  ["Werkstudent Kasse, offizieller Start ist im März 2027, der Einsatz ist auf 1 Jahr angelegt", { from: "2027-03-01", to: "2028-02-29" }],
+  ["Werkstudent ab 01.03.2027. Du hast 1 Jahr Erfahrung im Verkauf.", { to: null }],
+  ["Werkstudent, 24 Stunden pro Woche, 3 Tage, 15 € pro Stunde", { daysPerWeek: 3 }],
+  ["Werkstudent, 24 Stunden pro Woche, 3 Tage Homeoffice", { daysPerWeek: null }],
+  ["Werkstudent, 24 Stunden pro Woche an drei Tagen", { daysPerWeek: 3 }],
+  ["Student job, 22 hours each week, every shift is fun. So, we have highly motivated people.", { hoursPerWeek: 22, daysPerWeek: null }],
+];
+
+for (const [text, expected] of SECOND_SET) {
+  test(`new ads: ${text.replace(/\n/g, " ").slice(0, 60)}`, () => {
+    const found = terms(text);
+    for (const [key, value] of Object.entries(expected)) {
+      assert.equal(found[key] ?? null, value, `${key} in ${JSON.stringify(found)}`);
+    }
+  });
+}
+
 for (const [text, expected] of WRONG_YES) {
   test(`no wrong yes: ${text.replace(/\n/g, " ").slice(0, 60)}`, () => {
     const found = terms(text);
