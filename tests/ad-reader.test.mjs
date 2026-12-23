@@ -227,7 +227,7 @@ const SECOND_SET = [
   ["Küchenhilfe, 15 € pro Stunde. Feste Schichten immer am Samstag und Sonntag.", { daysPerWeek: 2 }],
   ["Küchenhilfe, 15 € pro Stunde. Schichten auch am Samstag und Sonntag.", { daysPerWeek: null }],
   ["Hilfskraft Lager, bis 20 Stunden pro Woche (Mehrarbeit in der vorlesungsfreien Zeit möglich)", { hoursPerWeek: 20, breakHoursPerWeek: null }],
-  ["Aushilfe am Stand, wenn du mittwochs von etwa 9 - 15 Uhr Zeit hast", { hoursPerWeek: 6, daysPerWeek: 1, hoursLeast: null }],
+  ["Aushilfe am Stand, wenn du mittwochs von etwa 9 - 15 Uhr Zeit hast", { hoursPerWeek: 6, daysPerWeek: 1, hoursLeast: true }],
   ["Aushilfe jeden Samstag von 9:00 bis 15:00 Uhr und jeden Montag von 9:00 bis 12:00 Uhr", { hoursLeast: true }],
   ["Kurier, Teilzeit.\n*Richtwert bei ca. 40 Stunden pro Woche.", { hoursPerWeek: null }],
   ["Rider, part-time.\n*Estimate based on approx. 40 hours per week.", { hoursPerWeek: null }],
@@ -243,6 +243,17 @@ const SECOND_SET = [
 
 // A third review: each looser pattern has to give way to what else the ad says.
 const NOT_LOOSER = [
+  ["Minijob, 15 €/h. Jeden Samstag 10:00-16:00 Uhr.", { hoursPerWeek: 6, hoursLeast: null }],
+  ["Aushilfe, nur samstags 10:00-16:00 Uhr.", { hoursPerWeek: 6, hoursLeast: null }],
+  ["Werkstudent (m/w/d) Teilzeit (30h). Samstags 9:00-17:00 Uhr ist Pflicht.", { hoursPerWeek: 30 }],
+  ["Aushilfe im Service. Flexible Einsatzzeiten, auch sonntags 10:00-18:00 Uhr.", { hoursLeast: true }],
+  ["Aushilfe im Service. Einsätze nach Absprache, samstags 10:00-18:00 Uhr.", { hoursLeast: true }],
+  ["Werkstudent zum nächstmöglichen Zeitpunkt. Neues Projekt – Start im Oktober.", { from: null }],
+  ["Werkstudent ab 01.10.2026. Vertrag zunächst auf 1 Jahr, danach unbefristet.", { to: null }],
+  ["Werkstudent ab 01.10.2026, befristet auf 1 Jahr.", { to: "2027-09-30" }],
+  ["Werkstudent, 30 Stunden pro Woche, 3 Tage davon Spätschicht.", { daysPerWeek: null }],
+  ["Trainer. Du bekommst pro 60 Minuten Kurs 15 €. Vor- und Nachbereitung ist inklusive.", { rate: null }],
+  ["Fahrer Teilzeit (85 Std.) im Zwei-Wochen-Rhythmus", { hoursPerWeek: null }],
   ["Werkstudent (m/w/d) Vollzeit. Teammeeting jeden Montag 9:00-10:00 Uhr.", { hoursPerWeek: 40, daysPerWeek: null }],
   ["Aushilfe. Umfang 30 Stunden. Lieferung kommt dienstags 6:00-8:00 Uhr.", { hoursPerWeek: 30 }],
   ["Aushilfe, Arbeitszeiten: Mo–Fr nach Plan, samstags 7:00–13:00 Uhr.", { hoursLeast: true }],
