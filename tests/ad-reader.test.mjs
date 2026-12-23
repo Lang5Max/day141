@@ -241,7 +241,32 @@ const SECOND_SET = [
   ["Student job, 22 hours each week, every shift is fun. So, we have highly motivated people.", { hoursPerWeek: 22, daysPerWeek: null }],
 ];
 
-for (const [text, expected] of SECOND_SET) {
+// A third review: each looser pattern has to give way to what else the ad says.
+const NOT_LOOSER = [
+  ["Werkstudent (m/w/d) Vollzeit. Teammeeting jeden Montag 9:00-10:00 Uhr.", { hoursPerWeek: 40, daysPerWeek: null }],
+  ["Aushilfe. Umfang 30 Stunden. Lieferung kommt dienstags 6:00-8:00 Uhr.", { hoursPerWeek: 30 }],
+  ["Aushilfe, Arbeitszeiten: Mo–Fr nach Plan, samstags 7:00–13:00 Uhr.", { hoursLeast: true }],
+  ["Aushilfe. Samstags 8:00-12:00 Uhr und 13:00-18:00 Uhr.", { hoursLeast: true }],
+  ["Student job. Mondays 9am-5pm, Tue 9am-5pm, Wed 9am-5pm.", { hoursLeast: true }],
+  ["Aushilfe, 10 Std. pro Woche. Ohne Führerschein Klasse B. Gewerbeschein erforderlich.", { kind: "freelance" }],
+  ["Werkstudent, ab sofort. Studienstart im Oktober? Kein Problem.", { from: null }],
+  ["Working student. Our new store will start in October.", { from: null }],
+  ["Minijob Nachhilfe, 13 €/h, pro 90 Minuten Einheit zahlen Eltern 40 €.", { rate: 13 }],
+  ["Lehrkraft Minijob. Pro 45 Minuten Unterricht verdienst du 12 €, Vorbereitung unbezahlt.", { rate: null }],
+  ["Trainer Minijob. Pro 60 Minuten verdienst du 15 €, in der Einarbeitung 11 €.", { rate: 11 }],
+  ["Working student. 15 hours per week in the first month, then e.g. 35 hours per week.", { hoursPerWeek: 35 }],
+  ["Werkstudent. Teilzeit 20 Stunden pro Woche. Beispielwoche: 5 Schichten à 8 Stunden.", { hoursPerWeek: 40 }],
+  ["Werkstudent ab 01.10.2026. Dauer: 1 Jahr oder länger.", { to: null }],
+  ["Working student from 1 October 2026. You have done a similar job for one year.", { to: null }],
+  ["Werkstudent, 30 Stunden pro Woche, 3 Tage Einarbeitung.", { daysPerWeek: null }],
+  ["Working student, 30 hours per week. Fresh fruit every Monday, Wednesday and Friday.", { daysPerWeek: null }],
+  ["Aushilfe in Teilzeit, 85 Std. alle zwei Wochen", { hoursPerWeek: null }],
+  ["Working student. 20 hours per week. 40 hours or more in the semester break.", { hoursPerWeek: 20, breakHoursPerWeek: 40 }],
+  ["Kellner Minijob, Trinkgeld direkt vom Kunden.", { kind: "regular" }],
+  ["Working student cashier, you take cash from the customers.", { kind: "regular" }],
+];
+
+for (const [text, expected] of [...SECOND_SET, ...NOT_LOOSER]) {
   test(`new ads: ${text.replace(/\n/g, " ").slice(0, 60)}`, () => {
     const found = terms(text);
     for (const [key, value] of Object.entries(expected)) {
