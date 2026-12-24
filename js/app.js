@@ -231,10 +231,10 @@ function renderYear() {
   }
   renderWeek();
   $("#table").replaceChildren(make("table", {},
-    make("thead", {}, make("tr", {}, ...["Week", "From", "Time", "Hours", "By day", "By week", "Costs", "Total", ""].map((title) => make("th", { scope: "col" }, title)))),
+    make("thead", {}, make("tr", {}, ...["Week", "From", "Time", "Hours", "By day", "By week", "Costs", "Total"].map((title) => make("th", { scope: "col" }, title)), make("td", {}))),
     make("tbody", {}, ...current.weeks.map((week, i) => make("tr", { class: week.total > ACCOUNT_DAYS && study ? "over" : "" },
       ...[week.week, readable(week.monday, false), week.lecture ? "Lectures" : "Break", week.hours, week.byDay, week.byWeek ?? "not open", week.cost, week.total].map((value) => make("td", {}, String(value))),
-      make("td", {}, make("button", { type: "button", class: "quiet small", "aria-label": `Open week ${week.week}`, onclick: () => { pick(i); $("#week").scrollIntoView({ block: "center" }); } }, "Open")))))));
+      make("td", {}, make("button", { type: "button", class: "quiet small", "aria-label": `Open week ${week.week}`, onclick: () => { pick(i); $("#week").scrollIntoView({ block: "center" }); $("#week").focus({ preventScroll: true }); } }, "Open")))))));
 }
 
 function csv() {
@@ -421,7 +421,7 @@ function showExample(example) {
     make("p", { class: "said visitor", lang }, make("b", {}, "Visitor"), ask),
     ...calls.map(({ agent, name, args, result }) => make("details", { class: "call" },
       make("summary", {}, make("b", {}, agent), " calls ", make("code", {}, name)),
-      make("pre", {}, `${name}(${JSON.stringify(args, null, 2)})\n\n${JSON.stringify(result, null, 2)}`))),
+      make("pre", { tabindex: "0", role: "region", "aria-label": `Call and result of ${name}` }, `${name}(${JSON.stringify(args, null, 2)})\n\n${JSON.stringify(result, null, 2)}`))),
     make("p", { class: "said", lang }, make("b", {}, "Day 141"), answer, " ",
       make("q", { lang: "de" }, rule.quote), " ", make("a", { href: rule.url, rel: "noopener" }, rule.source)));
 }

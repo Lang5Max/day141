@@ -100,6 +100,12 @@ try {
     await pause(300);
     assert.ok(await run("document.documentElement.scrollWidth <= window.innerWidth"), `sideways scrolling at ${width}px`);
   }
+  await run(`document.querySelectorAll("details").forEach(d=>{d.open=true})`);
+  await pause(300);
+  assert.equal(await run(`[...document.querySelectorAll("main pre")].filter(e=>e.tabIndex<0).length`), 0, "code boxes scroll with the keyboard");
+  await run(`document.querySelector('#table button[aria-label^="Open week"]').click()`);
+  assert.equal(await run("document.activeElement.id"), "week", "opening a week moves the focus to it");
+  await run(`document.querySelectorAll("details").forEach(d=>{d.open=false})`);
   await shot("5-phone", 390, 1800);
   await shot("6-phone-year", 390, 900, "#year");
   await shot("7-phone-assistant", 390, 1000, "#assistant");
