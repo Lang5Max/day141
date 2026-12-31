@@ -92,12 +92,12 @@ test("days off cost nothing, and logged hours replace the plan", () => {
   assert.equal(week(logged, LECTURE).cost, 1.5);
 });
 
-test("campus jobs and mandatory internships cost no days but count for insurance hours", () => {
+test("campus jobs and mandatory internships cost no days, and only campus jobs count for insurance hours", () => {
   for (const kind of ["campus", "mandatory_internship"]) {
     const result = assess(situation(), [job(spread(24, 3), { kind })]);
     assert.equal(result.account.used, 0);
     assert.equal(result.verdict, "watch");
-    // The pension insurance page: a mandatory internship is free of social insurance.
+    // Mandatory internships do not count toward the student insurance hours limit.
     assert.equal(Boolean(check(result, "insurance")), kind === "campus");
   }
 });

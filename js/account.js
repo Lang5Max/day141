@@ -187,7 +187,7 @@ export function runAccount(situation, jobs) {
       lecture,
       hours: round(sum(counted)),
       allHours: round(sum(all)),
-      // Internships the study rules require are free of social insurance.
+      // Mandatory internships do not count toward the student insurance hours limit.
       insuredHours: round(sum(all) - exempt),
       byWeekday: counted,
       allByWeekday: all,

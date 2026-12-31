@@ -112,7 +112,7 @@ test("every rule named by a check exists, with a German quote and an official li
       assert.ok(Object.hasOwn(RULES, id), id);
     }
   }
-  const hosts = ["www.gesetze-im-internet.de", "innen.hessen.de", "static.leipzig.de", "www.deutsche-rentenversicherung.de"];
+  const hosts = ["www.gesetze-im-internet.de", "innen.hessen.de", "static.leipzig.de", "www.tk.de"];
   for (const rule of Object.values(RULES)) {
     assert.ok(hosts.includes(new URL(rule.url).host));
     assert.ok(rule.quote.length > 30 && rule.plain && rule.source);
